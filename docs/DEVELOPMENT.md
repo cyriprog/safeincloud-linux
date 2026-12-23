@@ -23,6 +23,31 @@ sudo apt install build-essential pkg-config libgtk-4-dev libfontconfig1-dev
 
 Rust kann über [rustup](https://rustup.rs/) installiert werden.
 
+### NixOS-Entwicklungsumgebung
+
+Das separate NixOS-Repository stellt die Shell `safeincloud` bereit. Mit
+`direnv` und `nix-direnv` wird er im Projektverzeichnis aktiviert:
+
+```sh
+direnv allow
+```
+
+Die versionierte `.envrc` erwartet das NixOS-Repository unter `~/nixos`. Liegt
+es woanders, `NIXOS_FLAKE_DIR` vor dem Aufruf von direnv auf dessen Verzeichnis
+setzen. Die Shell stellt Rust, GTK4, Fontconfig, rust-analyzer und Xvfb bereit;
+die Werkzeugversionen folgen dem Lockfile des NixOS-Repositorys. Rustup ist
+nicht erforderlich. Änderungen an `.envrc` müssen erneut erlaubt werden.
+Ohne direnv kann die Shell direkt aus diesem Projektverzeichnis gestartet werden:
+
+```sh
+nix develop ~/nixos#safeincloud
+```
+
+Für VS Code die Rust-Analyzer-Erweiterung separat installieren und den Editor
+aus der aktivierten Shell mit `code .` starten. Bei einer bereits laufenden
+VS-Code-Instanz kann stattdessen die direnv-Erweiterung nötig sein, damit die
+Erweiterungen die Umgebung erhalten.
+
 ## Bauen und starten
 
 ```sh
