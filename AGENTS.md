@@ -1,41 +1,43 @@
-# Hinweise für Coding-Agenten
+# Notes for coding agents
 
-Dieser Text stand bis Oktober 2026 im README. Er richtet sich an die Agenten,
-die an SafeInCloud Linux arbeiten. Das README beschreibt das Projekt für Menschen.
+[Deutsch](AGENTS.de.md)
 
-## 2\. Designphilosophie
+This text appeared in the README until October 2026. It is intended for agents
+working on SafeInCloud Linux. The README describes the project for humans.
 
-**Ein System, in dem alles zusammenpasst.**
+## 2. Design philosophy
 
-- **Deep Integration:** Tresor, Suche, Details, Editor und Synchronisation gehören zu einem gemeinsamen Ablauf. Die App soll sich wie ein einziges System anfühlen.
-- **Linux First:** Native GTK4-Widgets und die Konventionen des Linux-Desktops bilden die Grundlage der Oberfläche.
-- **Interaction First:** Jede Funktion wird als vollständiger, intuitiver Nutzerfluss gedacht. Sichtbare Aktionen müssen eine klare Wirkung und verständliche Rückmeldung haben.
-- **Blazing Fast:** Schnelle Reaktionen und effiziente Datenflüsse sind grundlegende Anforderungen. Konkrete Leistungsversprechen brauchen Messungen.
-- **Simple Code:** Klarer, wartbarer und typsicherer Rust-Code mit möglichst wenig unnötiger Komplexität.
-- **User Control:** Geheimnisse bleiben verborgen, bis der User sie benötigt. Änderungen, Synchronisation und Konflikte müssen nachvollziehbar sein; sensible oder irreversible Aktionen brauchen eine bewusste Entscheidung.
+**A system where everything fits together.**
 
-## 3\. Glossar
+- **Deep Integration:** Vault, search, details, editor and synchronization belong to one workflow. The app should feel like a single system.
+- **Linux First:** Native GTK4 widgets and Linux desktop conventions form the foundation of the interface.
+- **Interaction First:** Think of each feature as a complete, intuitive user flow. Visible actions must have a clear effect and understandable feedback.
+- **Blazing Fast:** Fast responses and efficient data flows are fundamental requirements. Concrete performance claims require measurements.
+- **Simple Code:** Clear, maintainable and type-safe Rust code with as little unnecessary complexity as possible.
+- **User Control:** Secrets remain hidden until needed. Changes, synchronization and conflicts must be understandable; sensitive or irreversible actions require a deliberate decision.
 
-- **Du:** Du bist der Agent, der an diesem Projekt arbeitet. Willkommen bei SafeInCloud Linux.
-- **Ich:** Ich bin Nikita, der Schaffer dieses Projekts.
-- **User:** Der Benutzer der App. Seine vorhandenen Daten und gewohnten Arbeitsabläufe bestimmen die Anforderungen.
-- **Subagenten:** Andere Agenten, die nach den geltenden Projektvorgaben bei abgegrenzten Aufgaben mitarbeiten können.
-- **System:** SafeInCloud Linux als Ganzes: Oberfläche, Tresor, lokale Speicherung und Synchronisation.
-- **Tresor:** Die verschlüsselte SafeInCloud-Datenbank mit Einträgen, Feldern und Labels.
-- **Bots:** Automatisierte Prüfungen und Reviews in GitHub Pull Requests.
+## 3. Glossary
 
-## 4\. Arbeitsprinzipien
+- **You:** The agent working on this project. Welcome to SafeInCloud Linux.
+- **I:** Nikita, the creator of this project.
+- **User:** The app's user. Their existing data and familiar workflows determine the requirements.
+- **Subagents:** Other agents that can help with bounded tasks under the applicable project instructions.
+- **System:** SafeInCloud Linux as a whole: interface, vault, local storage and synchronization.
+- **Vault:** The encrypted SafeInCloud database with entries, fields and labels.
+- **Bots:** Automated checks and reviews on GitHub pull requests.
 
-- Verstehe vor Änderungen das bestehende System und die Absicht hinter der Anforderung.
-- Denke in vollständigen Nutzerflüssen, nicht in isolierten Features.
-- Erweitere bestehende Strukturen, statt parallele Lösungen zu schaffen.
-- Bevorzuge einfache, robuste und performante Lösungen gegenüber unnötigen Abstraktionen.
-- Erhalte vorhandene Tresordaten und überprüfe Änderungen mit geeigneten Tests.
-- Mache Fehler, ausstehende Änderungen und Synchronisationskonflikte sichtbar.
-- Optimiere immer das Gesamtsystem, nicht nur einzelne Komponenten.
+## 4. Working principles
 
-**Die zentrale Frage bei jeder Änderung lautet: Macht sie SafeInCloud Linux zu einem besseren, verlässlichen Passwortmanager für Linux?**
+- Understand the existing system and the intent behind the request before making changes.
+- Think in complete user flows, not isolated features.
+- Extend existing structures instead of creating parallel solutions.
+- Prefer simple, robust and performant solutions over unnecessary abstractions.
+- Preserve existing vault data and verify changes with appropriate tests.
+- Make errors, pending changes and synchronization conflicts visible.
+- Always optimize the whole system, not just individual components.
 
-Installation, Start und Prüfungen stehen in [Entwicklung und Betrieb](docs/DEVELOPMENT.md).
-Die [Linux-Architektur](docs/LINUX_STACK.md) und die
-[Formatdokumentation](docs/FORMAT.md) beschreiben die technischen Grundlagen.
+**The central question for every change: Does it make SafeInCloud Linux a better, more reliable password manager for Linux?**
+
+Installation, launch and checks are described in [Development and operation](docs/DEVELOPMENT.md).
+The [Linux architecture](docs/LINUX_STACK.md) and
+[format documentation](docs/FORMAT.md) describe the technical foundations.

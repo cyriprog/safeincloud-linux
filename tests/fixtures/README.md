@@ -1,17 +1,19 @@
-# Öffentliche Testdaten
+# Public test data
 
-`upstream-demo.db` ist die öffentliche Beispieldatei von Max Schmitts
+[Deutsch](README.de.md)
+
+`upstream-demo.db` is the public example file from Max Schmitt's
 [golang-safe-in-cloud](https://github.com/mxschmitt/golang-safe-in-cloud),
-Referenzstand `8819e485adaa349c404735509dae0540534b6ac3`.
-Der ursprüngliche MIT-Lizenztext bleibt in `THIRD_PARTY_LICENSE` erhalten.
+reference revision `8819e485adaa349c404735509dae0540534b6ac3`.
+The original MIT license text is preserved in `THIRD_PARTY_LICENSE`.
 
-`python-v1-unicode.bin`, `python-v2-unicode.bin` und `interop.xml` sind neu
-erzeugte, vollständig fiktive Migrationsfixtures. Beide verschlüsselten Dateien
-wurden vom bisherigen Python-Writer mit dem öffentlichen Testpasswort
-`päss🔒-Interop` geschrieben. Der Rust-Reader muss sie auf exakt dieselben
-XML-Bytes entschlüsseln. Die Dateien enthalten keine Benutzerdaten.
+`python-v1-unicode.bin`, `python-v2-unicode.bin` and `interop.xml` are newly
+generated, entirely fictional migration fixtures. Both encrypted files were
+written by the previous Python writer using the public test password
+`päss🔒-Interop`. The Rust reader must decrypt them to exactly the same XML
+bytes. These files contain no user data.
 
-`examples/format-interop.rs` erzeugt entsprechende Rust-Writer-Dateien zur
-unabhängigen Prüfung mit dem bisherigen Reader. Bei der Migration wurden beide
-Richtungen geprüft; daraus folgt kein vollständiger Nachweis sämtlicher
-Features der proprietären Windows-Anwendung.
+`examples/format-interop.rs` creates corresponding Rust-writer files for
+independent verification with the previous reader. Both directions were tested
+during migration; this does not establish full support for every feature of the
+proprietary Windows application.
