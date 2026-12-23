@@ -13,3 +13,4 @@ dist/
 *.rep/
 /target/
 /.cargo-local/
+/.direnv/
