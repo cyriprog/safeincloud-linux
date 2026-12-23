@@ -6,7 +6,9 @@ use crate::Arguments;
 use gtk::{gdk, gio, glib, prelude::*};
 use safeincloud_linux::{
     drive::{Candidate, Drive, DriveSession},
-    favicons, oauth,
+    favicons,
+    i18n::{ntr, tr},
+    oauth,
     session::{self, Recovery},
     vault::{self, Card, Field, Vault},
 };
@@ -180,30 +182,30 @@ impl Ui {
         unlock.append(&mark);
         unlock.append(&text("SafeInCloud Linux", "heading"));
         unlock.append(&text(
-            "Deine Passwörter. Auf deinem Linux-Desktop.",
+            &tr("Your passwords. On your Linux desktop."),
             "muted",
         ));
         let source_label = text(
-            "Lokale Datenbank öffnen oder Google Drive verbinden.",
+            &tr("Open a local database or connect Google Drive."),
             "muted",
         );
         source_label.set_wrap(true);
         unlock.append(&source_label);
         let password = gtk::PasswordEntry::builder()
-            .placeholder_text("Masterpasswort")
+            .placeholder_text(tr("Master password"))
             .show_peek_icon(true)
             .activates_default(true)
             .build();
         password.set_widget_name("master-password");
         unlock.append(&password);
-        let unlock_button = gtk::Button::with_label("Datenbank entsperren");
+        let unlock_button = gtk::Button::with_label(&tr("Unlock database"));
         unlock_button.add_css_class("suggested-action");
         unlock_button.set_widget_name("unlock");
         unlock.append(&unlock_button);
         let sources = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let local = gtk::Button::with_label("Datei öffnen");
+        let local = gtk::Button::with_label(&tr("Open file"));
         local.set_hexpand(true);
-        let connect = gtk::Button::with_label("Google Drive verbinden");
+        let connect = gtk::Button::with_label(&tr("Connect Google Drive"));
         connect.set_hexpand(true);
         sources.append(&local);
         sources.append(&connect);
@@ -231,9 +233,9 @@ impl Ui {
             .child(&navigation)
             .build();
         sidebar.append(&nav_scroll);
-        let icons_enabled = gtk::CheckButton::with_label("Website-Icons");
+        let icons_enabled = gtk::CheckButton::with_label(&tr("Website icons"));
         icons_enabled.set_active(!args.smoke && load_icons_preference());
-        icons_enabled.set_tooltip_text(Some("Icons direkt per HTTPS von der Website und ihren Bildhosts laden. Der Cache bleibt bis zum Sperren im Arbeitsspeicher."));
+        icons_enabled.set_tooltip_text(Some(&tr("Load icons directly over HTTPS from the website and its image hosts. The cache remains in memory until locking.")));
         icons_enabled.set_margin_start(14);
         icons_enabled.set_margin_bottom(12);
         sidebar.append(&icons_enabled);
@@ -256,12 +258,12 @@ impl Ui {
         let search_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         search_header.add_css_class("pane-header");
         let search = gtk::SearchEntry::new();
-        search.set_placeholder_text(Some("Suchen"));
+        search.set_placeholder_text(Some(&tr("Search")));
         search.set_hexpand(true);
         search.set_widget_name("search");
         let add = gtk::Button::from_icon_name("list-add-symbolic");
         add.add_css_class("flat");
-        add.set_tooltip_text(Some("Neues Passwort (Strg+N)"));
+        add.set_tooltip_text(Some(&tr("New password (Ctrl+N)")));
         search_header.append(&search);
         search_header.append(&add);
         middle.append(&search_header);
@@ -290,13 +292,13 @@ impl Ui {
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         toolbar.append(&spacer);
-        let generator = action("Generator", "dialog-password-symbolic");
+        let generator = action(&tr("Generator"), "dialog-password-symbolic");
         generator.add_css_class("flat");
         toolbar.append(&generator);
-        let sync_button = action("Drive abgleichen", "view-refresh-symbolic");
+        let sync_button = action(&tr("Sync Drive"), "view-refresh-symbolic");
         sync_button.add_css_class("flat");
         toolbar.append(&sync_button);
-        let lock = action("Sperren", "system-lock-screen-symbolic");
+        let lock = action(&tr("Lock"), "system-lock-screen-symbolic");
         lock.add_css_class("flat");
         toolbar.append(&lock);
         content.append(&toolbar);
@@ -626,17 +628,17 @@ impl Ui {
                         .to_string_lossy()
                         .into_owned()
                 })
-                .unwrap_or_else(|| "Lokale Datenbank öffnen oder Google Drive verbinden.".into()),
+                .unwrap_or_else(|| tr("Open a local database or connect Google Drive.")),
         );
         self.unlock_button
             .set_sensitive(s.path.is_some() && !s.busy);
         self.password.set_sensitive(!s.busy);
         self.sync_button.set_visible(s.session.is_some());
         self.sync_button.set_sensitive(s.unlocked && !s.busy);
-        self.cloud.set_text(if s.session.is_some() {
-            "● Google Drive\nVerschlüsselte lokale Kopie"
+        self.cloud.set_text(&if s.session.is_some() {
+            tr("● Google Drive\nEncrypted local copy")
         } else {
-            "● Lokale Datenbank\nAuf diesem Gerät gespeichert"
+            tr("● Local database\nStored on this device")
         });
     }
 
@@ -654,7 +656,7 @@ impl Ui {
         };
         let password = Zeroizing::new(self.password.text().to_string());
         self.password.set_text("");
-        self.unlock_error.set_text("Datenbank wird entsperrt …");
+        self.unlock_error.set_text(&tr("Unlocking database…"));
         self.update_source();
         let sender = self.sender.clone();
         std::thread::spawn(move || {
@@ -687,9 +689,9 @@ impl Ui {
                             }
                             self.activity.set(Instant::now());
                             self.stack.set_visible_child_name("main");
-                            self.status.set_text(
-                                "Entsperrt · Änderungen werden verschlüsselt lokal gespeichert",
-                            );
+                            self.status.set_text(&tr(
+                                "Unlocked · Changes are stored locally in encrypted form",
+                            ));
                             self.refresh();
                             if !self.smoke {
                                 self.sync();
@@ -726,8 +728,9 @@ impl Ui {
                             let mut s = self.state.borrow_mut();
                             s.path = Some(session.path.clone());
                             s.session = Some(session);
-                            self.unlock_error
-                                .set_text("Drive-Datei bereit. Bitte Masterpasswort eingeben.");
+                            self.unlock_error.set_text(&tr(
+                                "Drive file ready. Please enter the master password.",
+                            ));
                         }
                         Err(error) => self.unlock_error.set_text(&error),
                     }
@@ -769,13 +772,13 @@ impl Ui {
         let mut rows = vec![
             (
                 "all".to_owned(),
-                "Alle Einträge".to_owned(),
+                tr("All entries"),
                 cards.len(),
                 "view-list-symbolic",
             ),
             (
                 "favorites".to_owned(),
-                "Favoriten".to_owned(),
+                tr("Favorites"),
                 cards.iter().filter(|c| c.favorite).count(),
                 "starred-symbolic",
             ),
@@ -860,12 +863,13 @@ impl Ui {
             let title = text(&card.title, "entry-title");
             title.set_ellipsize(gtk::pango::EllipsizeMode::End);
             labels.append(&title);
+            let fallback = tr("Password entry");
             let login = card
                 .fields
                 .iter()
                 .find(|f| matches!(f.kind.to_lowercase().as_str(), "login" | "email"))
                 .map(|f| f.value.as_str())
-                .unwrap_or("Passwort-Eintrag");
+                .unwrap_or(&fallback);
             let login = text(login, "muted");
             login.set_ellipsize(gtk::pango::EllipsizeMode::End);
             labels.append(&login);
@@ -885,15 +889,11 @@ impl Ui {
         self.entries.select_row(selection.as_ref());
         self.state.borrow_mut().selected = selection.map(|r| r.widget_name().to_string());
         self.updating.set(false);
-        self.count.set_text(&format!(
-            "{} {}",
-            cards.len(),
-            if cards.len() == 1 {
-                "Eintrag"
-            } else {
-                "Einträge"
-            }
-        ));
+        let count = cards.len();
+        self.count.set_text(
+            &ntr("{count} entry", "{count} entries", count as u64)
+                .replace("{count}", &count.to_string()),
+        );
         self.show_detail();
         self.pump_icons();
     }
@@ -963,9 +963,9 @@ impl Ui {
         clear(&self.detail);
         let Some(card) = self.current_card() else {
             self.detail
-                .append(&text("Deine Passwörter, übersichtlich.", "heading"));
+                .append(&text(&tr("Your passwords, at a glance."), "heading"));
             self.detail.append(&text(
-                "Wähle einen Eintrag aus oder füge dein erstes Passwort hinzu.",
+                &tr("Select an entry or add your first password."),
                 "muted",
             ));
             return;
@@ -976,7 +976,7 @@ impl Ui {
         title.set_wrap(true);
         title.set_hexpand(true);
         header.append(&title);
-        let edit = action("Bearbeiten", "document-edit-symbolic");
+        let edit = action(&tr("Edit"), "document-edit-symbolic");
         edit.add_css_class("requires-edit");
         edit.set_sensitive(!self.state.borrow().busy);
         let weak = self.weak.borrow().clone();
@@ -987,7 +987,8 @@ impl Ui {
         });
         header.append(&edit);
         self.detail.append(&header);
-        self.detail.append(&text("Zugangsdaten", "section-title"));
+        self.detail
+            .append(&text(&tr("Credentials"), "section-title"));
         let group = gtk::Box::new(gtk::Orientation::Vertical, 0);
         group.add_css_class("card");
         for field in &card.fields {
@@ -1015,9 +1016,9 @@ impl Ui {
             if !public {
                 value.add_css_class("secret");
             }
-            value.set_tooltip_text(Some(
-                "Zum Kopieren klicken · Zwischenablage wird nach 30 Sekunden geleert",
-            ));
+            value.set_tooltip_text(Some(&tr(
+                "Click to copy · Clipboard is cleared after 30 seconds",
+            )));
             value.set_halign(gtk::Align::Fill);
             if let Some(label) = value.child().and_downcast::<gtk::Label>() {
                 label.set_xalign(0.0);
@@ -1047,7 +1048,7 @@ impl Ui {
             }
             row.append(&values);
             if !public {
-                let reveal = gtk::ToggleButton::with_label("Anzeigen");
+                let reveal = gtk::ToggleButton::with_label(&tr("Show"));
                 reveal.add_css_class("flat");
                 let label = value.clone();
                 let weak = self.weak.borrow().clone();
@@ -1060,10 +1061,10 @@ impl Ui {
                             } else {
                                 "••••••••••••"
                             });
-                            toggle.set_label(if toggle.is_active() {
-                                "Verbergen"
+                            toggle.set_label(&if toggle.is_active() {
+                                tr("Hide")
                             } else {
-                                "Anzeigen"
+                                tr("Show")
                             });
                         }
                     }
@@ -1072,7 +1073,7 @@ impl Ui {
             }
             let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
             copy.add_css_class("flat");
-            copy.set_tooltip_text(Some("Kopieren"));
+            copy.set_tooltip_text(Some(&tr("Copy")));
             let weak = self.weak.borrow().clone();
             let secret = Zeroizing::new(field.value.clone());
             copy.connect_clicked(move |_| {
@@ -1088,7 +1089,7 @@ impl Ui {
         metadata.add_css_class("card");
         metadata.add_css_class("metadata");
         let label_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let name = text("Label", "");
+        let name = text(&tr("Label"), "");
         name.set_hexpand(true);
         label_row.append(&name);
         let names = {
@@ -1105,17 +1106,14 @@ impl Ui {
                 })
                 .unwrap_or_default()
         };
+        let no_label = tr("No label");
         label_row.append(&text(
-            if names.is_empty() {
-                "Ohne Label"
-            } else {
-                &names
-            },
+            if names.is_empty() { &no_label } else { &names },
             "muted",
         ));
         metadata.append(&label_row);
         let favorite_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let label = text("Favorit", "");
+        let label = text(&tr("Favorite"), "");
         label.set_hexpand(true);
         favorite_row.append(&label);
         let favorite = gtk::Switch::new();
@@ -1143,7 +1141,7 @@ impl Ui {
         metadata.append(&favorite_row);
         self.detail.append(&metadata);
         if !card.notes.is_empty() {
-            self.detail.append(&text("Notiz", "section-title"));
+            self.detail.append(&text(&tr("Note"), "section-title"));
             let notes = text(&card.notes, "note");
             notes.set_wrap(true);
             notes.set_selectable(true);
@@ -1153,7 +1151,7 @@ impl Ui {
         let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         spacer.set_vexpand(true);
         self.detail.append(&spacer);
-        let delete = gtk::Button::with_label("Eintrag löschen");
+        let delete = gtk::Button::with_label(&tr("Delete entry"));
         delete.add_css_class("requires-edit");
         delete.add_css_class("flat");
         delete.add_css_class("destructive-action");
@@ -1257,13 +1255,13 @@ impl Ui {
         match result {
             Some(Ok(_)) => {
                 self.status
-                    .set_text("Lokal gespeichert · verschlüsselte Sicherung erstellt");
+                    .set_text(&tr("Saved locally · Encrypted backup created"));
                 self.state.borrow_mut().recovery = None;
                 self.refresh();
                 self.sync();
             }
             Some(Err(e)) => {
-                self.status.set_text(&format!("Speichern fehlgeschlagen. Änderungen bleiben bis zum Speichern verschlüsselt wiederherstellbar: {e}"));
+                self.status.set_text(&tr("Saving failed. Changes can be recovered in encrypted form until saved: {error}").replace("{error}", &e.to_string()));
                 self.refresh();
             }
             None => {}
@@ -1287,7 +1285,7 @@ impl Ui {
                     s.vault = Some(vault);
                     s.session = Some(session);
                     self.status
-                            .set_text(&format!("Drive-Abgleich ausgesetzt: Änderungen konnten nicht lokal gespeichert werden. {error}"));
+                            .set_text(&tr("Drive synchronization paused: changes could not be saved locally. {error}").replace("{error}", &error.to_string()));
                     return;
                 }
             }
@@ -1296,7 +1294,7 @@ impl Ui {
             s.busy = true;
             (vault, session)
         };
-        self.status.set_text("Drive wird abgeglichen …");
+        self.status.set_text(&tr("Synchronizing Drive…"));
         self.update_source();
         let sender = self.sender.clone();
         std::thread::spawn(move || {
@@ -1323,7 +1321,7 @@ impl Ui {
             s.clipboard_generation
         };
         self.status
-            .set_text("Kopiert · Zwischenablage wird nach 30 Sekunden geleert");
+            .set_text(&tr("Copied · Clipboard is cleared after 30 seconds"));
         let weak = self.weak.borrow().clone();
         glib::timeout_add_local_once(Duration::from_secs(30), move || {
             if let Some(ui) = weak.upgrade() {
@@ -1354,7 +1352,13 @@ impl Ui {
                         drop(s);
                         self.stack.set_visible_child_name("locked");
                         self.clear_clipboard();
-                        session::restart_locked(self.state.borrow().path.as_deref(),None,Some("Die Sitzung wurde gesperrt. Nicht gespeicherte Änderungen konnten nicht wiederhergestellt werden."));
+                        session::restart_locked(
+                            self.state.borrow().path.as_deref(),
+                            None,
+                            Some(&tr(
+                                "The session was locked. Unsaved changes could not be recovered.",
+                            )),
+                        );
                     }
                 }
             } else {
@@ -1387,8 +1391,8 @@ impl Ui {
             clear(&self.detail);
             return;
         }
-        let notice=recovery.as_ref().map(|_|"Nicht gespeicherte Änderungen sind verschlüsselt erhalten. Zum Wiederherstellen erneut entsperren und die App bis zum Speichern geöffnet lassen.");
-        session::restart_locked(path.as_deref(), recovery.as_ref(), notice);
+        let notice = recovery.as_ref().map(|_| tr("Unsaved changes are preserved in encrypted form. Unlock again to recover them and keep the app open until they are saved."));
+        session::restart_locked(path.as_deref(), recovery.as_ref(), notice.as_deref());
     }
 
     fn delete(&self) {
@@ -1399,11 +1403,11 @@ impl Ui {
         let dialog = gtk::MessageDialog::builder()
             .transient_for(&self.window)
             .modal(true)
-            .text("Eintrag löschen?")
-            .secondary_text("Der Eintrag wird in den Papierkorb verschoben.")
+            .text(tr("Delete entry?"))
+            .secondary_text(tr("The entry will be moved to the trash."))
             .build();
-        dialog.add_button("Abbrechen", gtk::ResponseType::Cancel);
-        dialog.add_button("Löschen", gtk::ResponseType::Accept);
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Delete"), gtk::ResponseType::Accept);
         let weak = self.weak.borrow().clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept && guard() {
@@ -1424,9 +1428,9 @@ impl Ui {
         dialog.present();
     }
     fn confirm_close(&self) {
-        let dialog=gtk::MessageDialog::builder().transient_for(&self.window).modal(true).text("Ungespeicherte Änderungen").secondary_text("Die App geöffnet lassen und die Änderungen nach dem Entsperren speichern. Beim Schließen wird die Wiederherstellung verworfen.").build();
-        dialog.add_button("Zurück", gtk::ResponseType::Cancel);
-        dialog.add_button("Verwerfen und schließen", gtk::ResponseType::Accept);
+        let dialog=gtk::MessageDialog::builder().transient_for(&self.window).modal(true).text(tr("Unsaved changes")).secondary_text(tr("Keep the app open and save the changes after unlocking. Closing discards the recovery.")).build();
+        dialog.add_button(&tr("Back"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Discard and close"), gtk::ResponseType::Accept);
         let weak = self.weak.borrow().clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
@@ -1446,13 +1450,13 @@ impl Ui {
         }
         let chooser = gtk::FileChooserNative::builder()
             .transient_for(&self.window)
-            .title("SafeInCloud-Datenbank öffnen")
+            .title(tr("Open SafeInCloud database"))
             .action(gtk::FileChooserAction::Open)
-            .accept_label("Öffnen")
-            .cancel_label("Abbrechen")
+            .accept_label(tr("Open"))
+            .cancel_label(tr("Cancel"))
             .build();
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some("SafeInCloud-Datenbank (*.db)"));
+        filter.set_name(Some(&tr("SafeInCloud database (*.db)")));
         filter.add_pattern("*.db");
         chooser.add_filter(&filter);
         let weak = self.weak.borrow().clone();
@@ -1482,41 +1486,41 @@ impl Ui {
         let drive = self.state.borrow().drive.clone();
         let Some(drive) = drive else {
             self.unlock_error
-                .set_text("Drive-Konfiguration ist nicht verfügbar.");
+                .set_text(&tr("Drive configuration is unavailable."));
             return;
         };
         let dialog = gtk::Dialog::builder()
             .transient_for(&self.window)
             .modal(true)
-            .title("Google Drive verbinden")
+            .title(tr("Connect Google Drive"))
             .build();
-        dialog.add_button("Abbrechen", gtk::ResponseType::Cancel);
-        dialog.add_button("Verbinden", gtk::ResponseType::Accept);
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Connect"), gtk::ResponseType::Accept);
         let box_ = dialog.content_area();
         box_.set_spacing(12);
         box_.set_margin_start(22);
         box_.set_margin_end(22);
         box_.set_margin_top(22);
         box_.set_margin_bottom(22);
-        let info=text("Für den privaten SafeInCloud-Ordner wird die lokal vorhandene Original-Anwendung als Kompatibilitätsreferenz verwendet.","muted");
+        let info=text(&tr("The locally available original application is used as a compatibility reference for the private SafeInCloud folder."),"muted");
         info.set_wrap(true);
         info.set_max_width_chars(60);
         box_.append(&info);
         let path = gtk::Entry::builder()
-            .placeholder_text(
-                "Pfad zur offiziellen SafeInCloud.exe (optional bei bestehender Konfiguration)",
-            )
+            .placeholder_text(tr(
+                "Path to the official SafeInCloud.exe (optional if already configured)",
+            ))
             .width_chars(65)
             .build();
         box_.append(&path);
-        let browse = gtk::Button::with_label("Original-Datei auswählen …");
+        let browse = gtk::Button::with_label(&tr("Select original file…"));
         box_.append(&browse);
         let parent = dialog.clone();
         let entry = path.clone();
         browse.connect_clicked(move |_| {
             let chooser = gtk::FileChooserNative::builder()
                 .transient_for(&parent)
-                .title("Offizielle SafeInCloud.exe auswählen")
+                .title(tr("Select official SafeInCloud.exe"))
                 .action(gtk::FileChooserAction::Open)
                 .build();
             let entry = entry.clone();
@@ -1536,7 +1540,7 @@ impl Ui {
                 if let Some(ui) = weak.upgrade() {
                     ui.state.borrow_mut().busy = true;
                     ui.unlock_error
-                        .set_text("Google-Anmeldung im Browser abschließen …");
+                        .set_text(&tr("Complete Google sign-in in your browser…"));
                     ui.update_source();
                     let sender = ui.sender.clone();
                     let drive = drive.clone();
@@ -1568,17 +1572,18 @@ impl Ui {
             return;
         }
         if candidates.is_empty() {
-            self.unlock_error
-                .set_text("Keine SafeInCloud-Datenbank im privaten Google-Ordner gefunden.");
+            self.unlock_error.set_text(&tr(
+                "No SafeInCloud database found in the private Google folder.",
+            ));
             return;
         }
         let dialog = gtk::Dialog::builder()
             .transient_for(&self.window)
             .modal(true)
-            .title("Drive-Datenbank auswählen")
+            .title(tr("Select Drive database"))
             .build();
-        dialog.add_button("Abbrechen", gtk::ResponseType::Cancel);
-        dialog.add_button("Öffnen", gtk::ResponseType::Accept);
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Open"), gtk::ResponseType::Accept);
         let names: Vec<_> = candidates
             .iter()
             .map(|c| c.name.replace('\0', "�"))
@@ -1613,7 +1618,7 @@ impl Ui {
             return;
         };
         self.unlock_error
-            .set_text("Verschlüsselte Drive-Datei wird geladen …");
+            .set_text(&tr("Loading encrypted Drive file…"));
         self.update_source();
         let sender = self.sender.clone();
         std::thread::spawn(move || {
@@ -1702,7 +1707,22 @@ impl Ui {
     fn smoke_test(&self) {
         assert!(self.state.borrow().unlocked, "Demo entsperrt");
         assert!(self.entries.row_at_index(0).is_some());
+        assert_eq!(
+            self.search.placeholder_text().as_deref(),
+            Some(tr("Search").as_str())
+        );
+        assert_eq!(
+            self.unlock_button.label().as_deref(),
+            Some(tr("Unlock database").as_str())
+        );
         let before_count = self.state.borrow().vault.as_ref().unwrap().cards().len();
+        let original_fields: Vec<_> = self
+            .current_card()
+            .unwrap()
+            .fields
+            .into_iter()
+            .map(|field| (field.name, field.kind))
+            .collect();
         self.edit(false);
         let editor = self
             .application
@@ -1773,10 +1793,59 @@ impl Ui {
             .into_iter()
             .find(|c| c.title == "Geänderter Demo-Eintrag")
             .expect("edited title survives reopen");
+        assert_eq!(
+            changed
+                .fields
+                .iter()
+                .map(|field| (field.name.clone(), field.kind.clone()))
+                .collect::<Vec<_>>(),
+            original_fields
+        );
         assert!(changed
             .fields
             .iter()
             .any(|f| f.kind == "password" && f.value == *expected));
+        let created = Rc::new(RefCell::new(None));
+        let captured = created.clone();
+        let new_editor = dialogs::editor(
+            self.window.upcast_ref(),
+            None,
+            self.guard(),
+            Rc::new(move |_, fields, _| {
+                *captured.borrow_mut() = Some(fields);
+                true
+            }),
+            self.copy_callback(),
+        );
+        let new_title = named(new_editor.upcast_ref(), "editor-title")
+            .unwrap()
+            .downcast::<gtk::Entry>()
+            .unwrap();
+        new_title.set_text("Synthetic new entry");
+        named(new_editor.upcast_ref(), "editor-save")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        let fields = created.borrow();
+        let fields = fields.as_ref().expect("new entry was saved");
+        assert_eq!(
+            fields
+                .iter()
+                .map(|field| field.kind.as_str())
+                .collect::<Vec<_>>(),
+            ["login", "password", "website"]
+        );
+        assert_eq!(
+            fields
+                .iter()
+                .map(|field| field.name.as_str())
+                .collect::<Vec<_>>(),
+            [tr("Login"), tr("Password"), tr("Website")]
+                .each_ref()
+                .map(String::as_str)
+        );
+        new_editor.destroy();
         let dialog = dialogs::generator(
             self.window.upcast_ref(),
             self.guard(),

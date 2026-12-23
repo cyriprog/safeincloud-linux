@@ -1,6 +1,6 @@
 //! Replace the entire secret-bearing process on lock. Recovery crosses exec
 //! only as ciphertext in an anonymous file descriptor, never a master key.
-use crate::{drive::DriveSessionState, vault::Vault};
+use crate::{drive::DriveSessionState, i18n::tr, vault::Vault};
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,7 @@ impl Recovery {
     pub fn unlock(&self, path: &Path, password: &str) -> Result<Vault> {
         let bytes = STANDARD
             .decode(&self.ciphertext)
-            .context("Die Wiederherstellung ist beschädigt.")?;
+            .context(tr("The recovery data is damaged."))?;
         let mut vault = Vault::from_encrypted(path, &bytes, password)?;
         vault.restore_pending_baseline(self.snapshot);
         Ok(vault)
@@ -56,7 +56,7 @@ fn recovery_file(recovery: &Recovery) -> Result<File> {
     let fd = unsafe { libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC) };
     if fd < 0 {
         return Err(std::io::Error::last_os_error())
-            .context("Verschlüsselte Wiederherstellung nicht verfügbar.");
+            .context(tr("Encrypted recovery is unavailable."));
     }
     // SAFETY: a newly created owned descriptor, not aliased with another File.
     let mut file = unsafe { File::from_raw_fd(fd) };
@@ -68,23 +68,23 @@ fn recovery_file(recovery: &Recovery) -> Result<File> {
 
 pub fn read_recovery(fd: i32) -> Result<Recovery> {
     if fd < 3 {
-        bail!("Ungültiger Wiederherstellungskanal.");
+        bail!("{}", tr("Invalid recovery channel."));
     }
     // SAFETY: this descriptor was intentionally inherited by our own exec.
     let file = unsafe { File::from_raw_fd(fd) };
     if !file.metadata()?.file_type().is_file() {
-        bail!("Ungültiger Wiederherstellungskanal.");
+        bail!("{}", tr("Invalid recovery channel."));
     }
     let limit = (crate::vault::MAX_FILE * 2 + 16384) as u64;
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
-        bail!("Die Wiederherstellung ist zu groß.");
+        bail!("{}", tr("The recovery data is too large."));
     }
     let recovery: Recovery =
-        serde_json::from_slice(&bytes).context("Ungültige Wiederherstellung.")?;
+        serde_json::from_slice(&bytes).context(tr("Invalid recovery data."))?;
     if recovery.ciphertext.len() > crate::vault::MAX_FILE * 2 {
-        bail!("Die Wiederherstellung ist zu groß.");
+        bail!("{}", tr("The recovery data is too large."));
     }
     Ok(recovery)
 }
@@ -93,7 +93,7 @@ pub fn restart_locked(path: Option<&Path>, recovery: Option<&Recovery>, notice: 
     let inherited = match recovery.map(recovery_file).transpose() {
         Ok(file) => file,
         Err(_) => {
-            eprintln!("Die verschlüsselte Wiederherstellung konnte nicht übergeben werden. Die Sitzung wird aus Sicherheitsgründen beendet.");
+            eprintln!("{}", tr("Encrypted recovery could not be transferred. The session is being terminated for security reasons."));
             std::process::exit(1);
         }
     };
@@ -122,8 +122,9 @@ pub fn restart_locked(path: Option<&Path>, recovery: Option<&Recovery>, notice: 
     }
     let error = command.exec();
     eprintln!(
-        "Der gesperrte Prozess konnte nicht neu gestartet werden: {}",
-        error.kind()
+        "{}",
+        tr("The locked process could not be restarted: {error}")
+            .replace("{error}", &error.kind().to_string())
     );
     std::process::exit(1)
 }

@@ -1,4 +1,5 @@
 //! User-authorized installed-client OAuth, PKCE, and private token persistence.
+use crate::i18n::tr;
 use anyhow::{anyhow, bail, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::{rngs::OsRng, RngCore};
@@ -63,19 +64,21 @@ pub(crate) fn xdg_dir(var: &str, fallback: &str) -> Result<PathBuf> {
             return Ok(path);
         }
     }
-    let home = env::var_os("HOME").ok_or_else(|| anyhow!("Home directory is unavailable."))?;
+    let home =
+        env::var_os("HOME").ok_or_else(|| anyhow!("{}", tr("Home directory is unavailable.")))?;
     Ok(PathBuf::from(home).join(fallback))
 }
 
 pub(crate) fn private_dir(path: &Path) -> Result<()> {
     fs::create_dir_all(path)
-        .map_err(|_| anyhow!("Could not create private application directory."))?;
-    let info = fs::symlink_metadata(path).map_err(|_| anyhow!("Unsafe application directory."))?;
+        .map_err(|_| anyhow!("{}", tr("Could not create private application directory.")))?;
+    let info = fs::symlink_metadata(path)
+        .map_err(|_| anyhow!("{}", tr("Unsafe application directory.")))?;
     if !info.is_dir() || info.uid() != unsafe { libc::geteuid() } {
-        bail!("Unsafe application directory.");
+        bail!("{}", tr("Unsafe application directory."));
     }
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-        .map_err(|_| anyhow!("Could not protect application directory."))?;
+        .map_err(|_| anyhow!("{}", tr("Could not protect application directory.")))?;
     Ok(())
 }
 
@@ -94,12 +97,12 @@ fn read_owned(path: &Path, max: usize, private: bool) -> Result<Vec<u8>> {
         || info.mode() & (if private { 0o077 } else { 0o022 }) != 0
         || info.len() > max as u64
     {
-        bail!("Unsafe private file.");
+        bail!("{}", tr("Unsafe private file."));
     }
     let mut bytes = Vec::new();
     (&mut file).take(max as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > max {
-        bail!("Private file too large.");
+        bail!("{}", tr("Private file too large."));
     }
     Ok(bytes)
 }
@@ -107,7 +110,7 @@ fn read_owned(path: &Path, max: usize, private: bool) -> Result<Vec<u8>> {
 pub(crate) fn atomic_private(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path
         .parent()
-        .ok_or_else(|| anyhow!("Invalid local storage path."))?;
+        .ok_or_else(|| anyhow!("{}", tr("Invalid local storage path.")))?;
     private_dir(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.as_file()
@@ -115,7 +118,7 @@ pub(crate) fn atomic_private(path: &Path, bytes: &[u8]) -> Result<()> {
     temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
     temp.persist(path)
-        .map_err(|_| anyhow!("Could not persist private application data."))?;
+        .map_err(|_| anyhow!("{}", tr("Could not persist private application data.")))?;
     File::open(parent)?.sync_all()?;
     Ok(())
 }
@@ -130,7 +133,7 @@ impl OAuth {
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(30))
             .build()
-            .map_err(|_| anyhow!("Could not initialize Google authorization."))?;
+            .map_err(|_| anyhow!("{}", tr("Could not initialize Google authorization.")))?;
         Ok(Self {
             config_dir,
             client,
@@ -142,15 +145,21 @@ impl OAuth {
         let path = self.config_dir.join("official-google-token.json");
         if !path
             .try_exists()
-            .map_err(|_| anyhow!("Local authorization data is unreadable."))?
+            .map_err(|_| anyhow!("{}", tr("Local authorization data is unreadable.")))?
         {
             return Ok(Tokens::default());
         }
         let raw = Zeroizing::new(read_private(&path, MAX_JSON).map_err(|_| {
-            anyhow!("Local authorization data is unreadable or has unsafe permissions.")
+            anyhow!(
+                "{}",
+                tr("Local authorization data is unreadable or has unsafe permissions.")
+            )
         })?);
         serde_json::from_slice(&raw).map_err(|_| {
-            anyhow!("Local authorization data is unreadable or has unsafe permissions.")
+            anyhow!(
+                "{}",
+                tr("Local authorization data is unreadable or has unsafe permissions.")
+            )
         })
     }
     pub fn configured(&self) -> bool {
@@ -159,15 +168,18 @@ impl OAuth {
             .unwrap_or(false)
     }
     pub fn set_client_executable(&self, path: &Path) -> Result<()> {
-        let path = path
-            .canonicalize()
-            .map_err(|_| anyhow!("Select the supplied official Windows executable first."))?;
+        let path = path.canonicalize().map_err(|_| {
+            anyhow!(
+                "{}",
+                tr("Select the supplied official Windows executable first.")
+            )
+        })?;
         crate::dotnet::extract_client(&path)?;
         atomic_private(
             &self.config_dir.join("official-client.json"),
             &serde_json::to_vec(&serde_json::json!({"path": path}))?,
         )
-        .map_err(|_| anyhow!("Could not save the selected desktop client path."))
+        .map_err(|_| anyhow!("{}", tr("Could not save the selected desktop client path.")))
     }
     fn secrets(&self) -> Result<crate::dotnet::ClientSecrets> {
         // This file contains a path, never client parameters or account credentials.
@@ -176,15 +188,27 @@ impl OAuth {
             MAX_JSON,
             false,
         )
-        .map_err(|_| anyhow!("Select the supplied official Windows executable first."))?;
+        .map_err(|_| {
+            anyhow!(
+                "{}",
+                tr("Select the supplied official Windows executable first.")
+            )
+        })?;
         #[derive(Deserialize)]
         struct Config {
             path: PathBuf,
         }
-        let config: Config = serde_json::from_slice(&bytes)
-            .map_err(|_| anyhow!("Select the supplied official Windows executable first."))?;
+        let config: Config = serde_json::from_slice(&bytes).map_err(|_| {
+            anyhow!(
+                "{}",
+                tr("Select the supplied official Windows executable first.")
+            )
+        })?;
         if !config.path.is_absolute() {
-            bail!("Select the supplied official Windows executable first.");
+            bail!(
+                "{}",
+                tr("Select the supplied official Windows executable first.")
+            );
         }
         crate::dotnet::extract_client(&config.path)
     }
@@ -194,27 +218,27 @@ impl OAuth {
             .post(&self.token_endpoint)
             .form(fields)
             .send()
-            .map_err(|_| anyhow!(AUTH_ERROR))?;
+            .map_err(|_| anyhow!("{}", tr(AUTH_ERROR)))?;
         if !response.status().is_success() {
-            bail!(AUTH_ERROR);
+            bail!("{}", tr(AUTH_ERROR));
         }
         let mut raw = Zeroizing::new(Vec::new());
         response
             .take(MAX_JSON as u64 + 1)
             .read_to_end(&mut raw)
-            .map_err(|_| anyhow!(AUTH_ERROR))?;
+            .map_err(|_| anyhow!("{}", tr(AUTH_ERROR)))?;
         if raw.len() > MAX_JSON {
-            bail!(AUTH_ERROR);
+            bail!("{}", tr(AUTH_ERROR));
         }
         let result: serde_json::Value =
-            serde_json::from_slice(&raw).map_err(|_| anyhow!(AUTH_ERROR))?;
+            serde_json::from_slice(&raw).map_err(|_| anyhow!("{}", tr(AUTH_ERROR)))?;
         if result
             .get("access_token")
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty())
             .is_none()
         {
-            bail!(AUTH_ERROR);
+            bail!("{}", tr(AUTH_ERROR));
         }
         Ok(result)
     }
@@ -228,11 +252,11 @@ impl OAuth {
             Some(value) => value
                 .as_f64()
                 .or_else(|| value.as_str().and_then(|s| s.parse().ok()))
-                .ok_or_else(|| anyhow!("Invalid Google authorization response."))?,
+                .ok_or_else(|| anyhow!("{}", tr("Invalid Google authorization response.")))?,
             None => 3600.0,
         };
         if !expiry.is_finite() || expiry <= 0.0 || expiry > 365.0 * 86400.0 {
-            bail!("Invalid Google authorization response.");
+            bail!("{}", tr("Invalid Google authorization response."));
         }
         for (key, slot) in [
             ("access_token", &mut previous.access_token),
@@ -252,23 +276,27 @@ impl OAuth {
         }
         previous.expires_at = unix_now() + expiry;
         let encoded = Zeroizing::new(
-            serde_json::to_vec(&previous).map_err(|_| anyhow!("Could not save authorization."))?,
+            serde_json::to_vec(&previous)
+                .map_err(|_| anyhow!("{}", tr("Could not save authorization.")))?,
         );
         atomic_private(
             &self.config_dir.join("official-google-token.json"),
             &encoded,
         )
-        .map_err(|_| anyhow!("Could not save authorization securely."))?;
+        .map_err(|_| anyhow!("{}", tr("Could not save authorization securely.")))?;
         Ok(previous)
     }
     pub fn access_token(&self) -> Result<Zeroizing<String>> {
-        let _guard = self.lock.lock().map_err(|_| anyhow!(AUTH_ERROR))?;
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| anyhow!("{}", tr(AUTH_ERROR)))?;
         let mut tokens = self.tokens()?;
         if tokens.expires_at > unix_now() + 60.0 && !tokens.access_token.is_empty() {
             return Ok(Zeroizing::new(std::mem::take(&mut tokens.access_token)));
         }
         if tokens.refresh_token.is_empty() {
-            bail!("Connect Google Drive first.");
+            bail!("{}", tr("Connect Google Drive first."));
         }
         let secrets = self.secrets()?;
         let response = self.exchange(&[
@@ -281,11 +309,18 @@ impl OAuth {
         Ok(Zeroizing::new(std::mem::take(&mut tokens.access_token)))
     }
     pub fn connect(&self) -> Result<()> {
-        let _guard = self.lock.lock().map_err(|_| anyhow!(AUTH_ERROR))?;
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| anyhow!("{}", tr(AUTH_ERROR)))?;
         let secrets = self.secrets()?;
         self.connect_with(&secrets, |url| {
-            webbrowser::open(url)
-                .map_err(|_| anyhow!("Could not open the system browser for authorization."))
+            webbrowser::open(url).map_err(|_| {
+                anyhow!(
+                    "{}",
+                    tr("Could not open the system browser for authorization.")
+                )
+            })
         })
     }
     fn connect_with(
@@ -297,15 +332,15 @@ impl OAuth {
         let verifier = Zeroizing::new(random_url(64));
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let listener = TcpListener::bind(("127.0.0.1", 0))
-            .map_err(|_| anyhow!("Could not open the local authorization callback."))?;
+            .map_err(|_| anyhow!("{}", tr("Could not open the local authorization callback.")))?;
         listener
             .set_nonblocking(true)
-            .map_err(|_| anyhow!("Could not open the local authorization callback."))?;
+            .map_err(|_| anyhow!("{}", tr("Could not open the local authorization callback.")))?;
         let redirect = format!(
             "http://127.0.0.1:{}/callback",
             listener
                 .local_addr()
-                .map_err(|_| anyhow!("Local authorization unavailable."))?
+                .map_err(|_| anyhow!("{}", tr("Local authorization unavailable.")))?
                 .port()
         );
         let mut url = Url::parse(AUTH_ENDPOINT).expect("constant URL");
@@ -324,7 +359,10 @@ impl OAuth {
         let deadline = Instant::now() + Duration::from_secs(300);
         let code = loop {
             if Instant::now() >= deadline {
-                bail!("Google authorization timed out. Please reconnect.");
+                bail!(
+                    "{}",
+                    tr("Google authorization timed out. Please reconnect.")
+                );
             }
             match listener.accept() {
                 Ok((mut stream, _)) => {
@@ -335,7 +373,10 @@ impl OAuth {
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(50))
                 }
-                Err(_) => bail!("Local Google authorization failed. Please reconnect."),
+                Err(_) => bail!(
+                    "{}",
+                    tr("Local Google authorization failed. Please reconnect.")
+                ),
             }
         };
         let response = self.exchange(&[
@@ -352,7 +393,10 @@ impl OAuth {
             .filter(|v| !v.is_empty())
             .is_none()
         {
-            bail!("Google did not return a refresh token. Please reconnect with consent.");
+            bail!(
+                "{}",
+                tr("Google did not return a refresh token. Please reconnect with consent.")
+            );
         }
         self.save(response, Tokens::default(), Some(APPDATA_SCOPE))?;
         Ok(())
@@ -417,7 +461,7 @@ fn callback(stream: &mut TcpStream, state: &str) -> Option<Result<Zeroizing<Stri
             return None;
         }
         if pairs.iter().any(|(key, _)| key == "error") {
-            return Some(Err(anyhow!("Google authorization was declined.")));
+            return Some(Err(anyhow!("{}", tr("Google authorization was declined."))));
         }
         let codes: Vec<_> = pairs.iter().filter(|(key, _)| key == "code").collect();
         if codes.len() != 1 || codes[0].1.is_empty() || codes[0].1.len() >= 8192 {
@@ -428,10 +472,10 @@ fn callback(stream: &mut TcpStream, state: &str) -> Option<Result<Zeroizing<Stri
     let (status, body) = if parsed.is_some() {
         (
             "200 OK",
-            "Authorization received. You can close this tab and return to SafeInCloud Linux.",
+            tr("Authorization received. You can close this tab and return to SafeInCloud Linux."),
         )
     } else {
-        ("400 Bad Request", "Invalid authorization callback.")
+        ("400 Bad Request", tr("Invalid authorization callback."))
     };
     let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
     parsed
