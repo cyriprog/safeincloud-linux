@@ -1,6 +1,51 @@
 msgid ""
 msgstr "Project-Id-Version: safeincloud-linux 1.0\nPO-Revision-Date: 2026-12-23 19:00+0100\nLast-Translator: SafeInCloud Linux contributors\nLanguage-Team: French\nLanguage: fr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "Debug menu"
+msgstr "Menu de débogage"
+
+msgid "Export redacted XML…"
+msgstr "Exporter le XML expurgé…"
+
+msgid "Export redacted XML?"
+msgstr "Exporter le XML expurgé ?"
+
+msgid "The saved database on disk will be exported in plaintext; unsaved changes are excluded. Values, notes and unknown content are masked, but titles, field names, identifiers, types, XML names and namespaces may contain sensitive information. Review the file before sharing it."
+msgstr "La base enregistrée sur disque sera exportée en clair ; les modifications non enregistrées sont exclues. Les valeurs, notes et contenus inconnus sont masqués, mais les titres, noms de champs, identifiants, types, noms XML et espaces de noms peuvent contenir des informations sensibles. Relisez le fichier avant de le partager."
+
+msgid "Continue"
+msgstr "Continuer"
+
+msgid "Export redacted XML"
+msgstr "Exporter le XML expurgé"
+
+msgid "Export"
+msgstr "Exporter"
+
+msgid "The database is unavailable."
+msgstr "La base de données est indisponible."
+
+msgid "Choose a local export destination."
+msgstr "Choisissez une destination locale pour l’export."
+
+msgid "Redacted XML exported. Review it before sharing."
+msgstr "XML expurgé exporté. Relisez-le avant de le partager."
+
+msgid "XML export failed: {error}"
+msgstr "Échec de l’export XML : {error}"
+
+msgid "Cannot open the saved database for export"
+msgstr "Impossible d’ouvrir la base enregistrée pour l’export"
+
+msgid "Cannot create the export file"
+msgstr "Impossible de créer le fichier d’export"
+
+msgid "Cannot write the export"
+msgstr "Impossible d’écrire l’export"
+
+msgid "Cannot create the export file; existing files are not overwritten"
+msgstr "Impossible de créer le fichier d’export ; les fichiers existants ne sont pas écrasés"
+
 msgid "Installed:"
 msgstr "Installé :"
 

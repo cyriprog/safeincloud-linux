@@ -75,6 +75,8 @@ pub struct Ui {
     sync_button: gtk::Button,
     add_button: gtk::Button,
     generator_button: gtk::Button,
+    #[cfg(debug_assertions)]
+    debug_menu: gtk::MenuButton,
     state: RefCell<State>,
     updating: Cell<bool>,
     activity: Cell<Instant>,
@@ -301,6 +303,21 @@ impl Ui {
         let lock = action(&tr("Lock"), "system-lock-screen-symbolic");
         lock.add_css_class("flat");
         toolbar.append(&lock);
+        #[cfg(debug_assertions)]
+        let (debug_menu, debug_export, debug_popover) = {
+            let menu = gtk::MenuButton::builder()
+                .icon_name("open-menu-symbolic")
+                .tooltip_text(tr("Debug menu"))
+                .build();
+            menu.set_widget_name("debug-menu");
+            let export = gtk::Button::with_label(&tr("Export redacted XML…"));
+            export.set_widget_name("debug-export");
+            let popover = gtk::Popover::new();
+            popover.set_child(Some(&export));
+            menu.set_popover(Some(&popover));
+            toolbar.append(&menu);
+            (menu, export, popover)
+        };
         content.append(&toolbar);
         let detail = gtk::Box::new(gtk::Orientation::Vertical, 20);
         detail.set_margin_start(32);
@@ -347,6 +364,8 @@ impl Ui {
             sync_button,
             add_button: add.clone(),
             generator_button: generator.clone(),
+            #[cfg(debug_assertions)]
+            debug_menu,
             state: RefCell::new(State {
                 path: args.path,
                 vault: None,
@@ -387,6 +406,16 @@ impl Ui {
         click!(generator, generate);
         click!(lock, lock);
         click!(ui.sync_button, sync);
+        #[cfg(debug_assertions)]
+        {
+            let weak = Rc::downgrade(&ui);
+            debug_export.connect_clicked(move |_| {
+                debug_popover.popdown();
+                if let Some(ui) = weak.upgrade() {
+                    ui.confirm_debug_export();
+                }
+            });
+        }
         {
             let weak = Rc::downgrade(&ui);
             ui.password.connect_activate(move |_| {
@@ -606,6 +635,8 @@ impl Ui {
         let editable = s.unlocked && !s.busy;
         self.add_button.set_sensitive(editable);
         self.generator_button.set_sensitive(editable);
+        #[cfg(debug_assertions)]
+        self.debug_menu.set_sensitive(editable && s.vault.is_some());
         self.navigation.set_sensitive(editable);
         self.search.set_sensitive(editable);
         self.entries.set_sensitive(editable);
@@ -1444,6 +1475,76 @@ impl Ui {
         dialog.present();
     }
 
+    #[cfg(debug_assertions)]
+    fn confirm_debug_export(&self) {
+        let guard = self.guard();
+        if !guard() {
+            return;
+        }
+        let dialog = gtk::MessageDialog::builder()
+            .transient_for(&self.window)
+            .modal(true)
+            .text(tr("Export redacted XML?"))
+            .secondary_text(tr("The saved database on disk will be exported in plaintext; unsaved changes are excluded. Values, notes and unknown content are masked, but titles, field names, identifiers, types, XML names and namespaces may contain sensitive information. Review the file before sharing it."))
+            .build();
+        dialog.set_application(Some(&self.application));
+        dialog.set_widget_name("debug-export-confirmation");
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Continue"), gtk::ResponseType::Accept);
+        let weak = self.weak.borrow().clone();
+        dialog.connect_response(move |dialog, response| {
+            dialog.close();
+            if response == gtk::ResponseType::Accept && guard() {
+                if let Some(ui) = weak.upgrade() {
+                    ui.choose_debug_export(guard.clone());
+                }
+            }
+        });
+        dialog.present();
+    }
+
+    #[cfg(debug_assertions)]
+    fn choose_debug_export(&self, guard: dialogs::Guard) {
+        let chooser = gtk::FileChooserNative::builder()
+            .transient_for(&self.window)
+            .title(tr("Export redacted XML"))
+            .action(gtk::FileChooserAction::Save)
+            .accept_label(tr("Export"))
+            .cancel_label(tr("Cancel"))
+            .build();
+        chooser.set_current_name("safeincloud-diagnostic.xml");
+        let weak = self.weak.borrow().clone();
+        chooser.connect_response(move |chooser, response| {
+            if response == gtk::ResponseType::Accept && guard() {
+                if let Some(ui) = weak.upgrade() {
+                    let result = if let Some(path) = chooser.file().and_then(|file| file.path()) {
+                        let state = ui.state.borrow();
+                        match state.vault.as_ref() {
+                            Some(vault) => vault.export_redacted(&path),
+                            None => Err(anyhow::anyhow!("{}", tr("The database is unavailable."))),
+                        }
+                    } else {
+                        Err(anyhow::anyhow!(
+                            "{}",
+                            tr("Choose a local export destination.")
+                        ))
+                    };
+                    match result {
+                        Ok(()) => ui
+                            .status
+                            .set_text(&tr("Redacted XML exported. Review it before sharing.")),
+                        Err(error) => ui.status.set_text(
+                            &tr("XML export failed: {error}")
+                                .replace("{error}", &format!("{error:#}")),
+                        ),
+                    }
+                }
+            }
+            chooser.destroy();
+        });
+        chooser.show();
+    }
+
     fn choose_local(&self) {
         if self.state.borrow().busy {
             return;
@@ -1707,6 +1808,34 @@ impl Ui {
     fn smoke_test(&self) {
         assert!(self.state.borrow().unlocked, "Demo entsperrt");
         assert!(self.entries.row_at_index(0).is_some());
+        #[cfg(debug_assertions)]
+        {
+            assert!(self.debug_menu.is_sensitive());
+            self.state.borrow_mut().busy = true;
+            self.update_source();
+            assert!(!self.debug_menu.is_sensitive());
+            self.state.borrow_mut().busy = false;
+            self.update_source();
+            self.debug_menu
+                .popover()
+                .unwrap()
+                .child()
+                .unwrap()
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            let confirmation = self
+                .application
+                .windows()
+                .into_iter()
+                .find(|window| window.widget_name() == "debug-export-confirmation")
+                .expect("debug export requires confirmation")
+                .downcast::<gtk::MessageDialog>()
+                .unwrap();
+            confirmation.response(gtk::ResponseType::Cancel);
+        }
+        #[cfg(not(debug_assertions))]
+        assert!(named(self.window.upcast_ref(), "debug-menu").is_none());
         assert_eq!(
             self.search.placeholder_text().as_deref(),
             Some(tr("Search").as_str())

@@ -1,6 +1,51 @@
 msgid ""
 msgstr "Project-Id-Version: safeincloud-linux 1.0\nPO-Revision-Date: 2026-12-23 19:00+0100\nLast-Translator: SafeInCloud Linux contributors\nLanguage-Team: German\nLanguage: de\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Debug menu"
+msgstr "Debug-Menü"
+
+msgid "Export redacted XML…"
+msgstr "Bereinigtes XML exportieren…"
+
+msgid "Export redacted XML?"
+msgstr "Bereinigtes XML exportieren?"
+
+msgid "The saved database on disk will be exported in plaintext; unsaved changes are excluded. Values, notes and unknown content are masked, but titles, field names, identifiers, types, XML names and namespaces may contain sensitive information. Review the file before sharing it."
+msgstr "Die auf dem Datenträger gespeicherte Datenbank wird im Klartext exportiert; ungespeicherte Änderungen sind ausgeschlossen. Werte, Notizen und unbekannte Inhalte werden maskiert, aber Titel, Feldnamen, Kennungen, Typen, XML-Namen und Namensräume können vertrauliche Informationen enthalten. Prüfen Sie die Datei vor der Weitergabe."
+
+msgid "Continue"
+msgstr "Weiter"
+
+msgid "Export redacted XML"
+msgstr "Bereinigtes XML exportieren"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "The database is unavailable."
+msgstr "Die Datenbank ist nicht verfügbar."
+
+msgid "Choose a local export destination."
+msgstr "Wählen Sie ein lokales Exportziel."
+
+msgid "Redacted XML exported. Review it before sharing."
+msgstr "Bereinigtes XML exportiert. Prüfen Sie es vor der Weitergabe."
+
+msgid "XML export failed: {error}"
+msgstr "XML-Export fehlgeschlagen: {error}"
+
+msgid "Cannot open the saved database for export"
+msgstr "Die gespeicherte Datenbank kann für den Export nicht geöffnet werden"
+
+msgid "Cannot create the export file"
+msgstr "Die Exportdatei kann nicht erstellt werden"
+
+msgid "Cannot write the export"
+msgstr "Der Export kann nicht geschrieben werden"
+
+msgid "Cannot create the export file; existing files are not overwritten"
+msgstr "Die Exportdatei kann nicht erstellt werden; vorhandene Dateien werden nicht überschrieben"
+
 msgid "Installed:"
 msgstr "Installiert:"
 

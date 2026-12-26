@@ -41,10 +41,71 @@ and rejects other values instead of copying the official catch-all dispatch.
 Unicode cases are tested with independently constructed envelopes, but not yet
 against a Unicode vault created by a running official client.
 
-## XML subset displayed
+## XML interpreted by this application
 
-The GTK interface displays direct `<card>` children excluding `template="true"` and
-`deleted="true"`. It displays title, ID, direct `<field>` names/types/text, and
-`<notes>`. Attachments, record merging, ghosts, and newer features are not
-implemented. The editor preserves unknown elements and attributes when saving;
-their semantics and complete official-client roundtrips are not established.
+The XML is UTF-8 and has one unnamespaced `<database>` document element. The
+reader does not require a version attribute or select an XML schema version.
+The following describes the current implementation, not a complete vendor
+specification. The [indicative XSD](safeincloud-xml.xsd) records the known names
+while allowing unknown content.
+
+| Location | Read as | Behavior |
+| --- | --- | --- |
+| `database/card` | Entry | Direct children only; excluded from the visible list when `template` or `deleted` is `true`. |
+| `card/@id`, `card/@title` | ID, title | Missing attributes become empty strings. The ID is used to select and edit the entry. |
+| `card/@star` | Favorite | True only when the value equals `true`, ignoring ASCII case; all other values are false. The same rule applies to `template` and `deleted`. |
+| `card/field` | Field | Every direct child is read in document order. `@name` and `@type` default to empty strings; leading text is the value. |
+| `card/notes` | Notes | Leading text of the first direct `notes` child; missing notes become empty. |
+| `database/label` | Label | Direct children only; labels marked `deleted="true"` are excluded. `@id` and `@name` default to empty strings. |
+| `card/label_id` | Label membership | Leading text of every direct child is compared with label IDs. |
+
+Only unprefixed elements without a namespace are recognized as the names above.
+Leading text means text and CDATA before the first child element, concatenated;
+comments and processing instructions do not contribute. Text after the first
+child element is not included in the displayed field, note or label ID.
+
+The detail view initially shows field values of type `login`, `email`, `website`
+or `url`, ignoring case; other types, including `password`, `pin`, `secret` and
+unknown types, are initially hidden. A `password` field also receives a strength
+estimate. The editor has its own visibility behavior. Types are otherwise
+preserved as strings; this is not an exhaustive list of vendor field types.
+
+For example, this is fictional data:
+
+```xml
+<database>
+  <label id="7" name="Work"/>
+  <card id="42" title="Example" star="true">
+    <field name="Login" type="login">user@example.test</field>
+    <field name="Password" type="password">example-only</field>
+    <label_id>7</label_id>
+    <notes>Example note</notes>
+  </card>
+</database>
+```
+
+Unknown elements, namespaced extensions, attributes, comments and processing
+instructions are retained when editing, rather than interpreted as known
+content. Attachments, record merging, ghosts, history semantics and newer
+features are not implemented. Serialization does not preserve lexical details
+such as quote styles or CDATA boundaries, and a complete official-client
+roundtrip is not established; see [WRITING.md](WRITING.md).
+
+### Parser and schema limits
+
+The encrypted file is limited to 32 MiB and the decompressed XML to 64 MiB.
+The XML parser rejects DTDs and entity declarations, more than 250,000 elements,
+and nesting deeper than 128 levels. It checks well-formedness and the root name,
+but does **not** validate against the XSD.
+
+The XSD is deliberately permissive: known attributes are optional strings and
+wildcards admit extensions, mixed content and arbitrary ordering. Its global
+declarations also allow known names such as `<card>` as a document root in an
+XSD validator, although the application requires `<database>`. It does not
+enforce resource limits or the UI's direct-child and leading-text rules. A
+successful schema validation therefore neither proves that the application
+will accept a file nor that it will display all its content.
+
+For a redacted diagnostic export from a debug build, see
+[Development and operation](DEVELOPMENT.md#debug-xml-export). The export is
+plaintext and is not an anonymization guarantee.

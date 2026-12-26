@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:annotation>
+    <xs:documentation>Indicative model of the XML names read by SafeInCloud Linux, not a vendor specification. See FORMAT.md for parser rules and limitations.</xs:documentation>
+  </xs:annotation>
+
+  <xs:complexType name="OpenContent" mixed="true">
+    <xs:sequence>
+      <xs:any minOccurs="0" maxOccurs="unbounded" processContents="lax"/>
+    </xs:sequence>
+    <xs:anyAttribute processContents="lax"/>
+  </xs:complexType>
+
+  <xs:complexType name="Card">
+    <xs:complexContent mixed="true">
+      <xs:extension base="OpenContent">
+        <xs:attribute name="id" type="xs:string"/>
+        <xs:attribute name="title" type="xs:string"/>
+        <xs:attribute name="template" type="xs:string"/>
+        <xs:attribute name="deleted" type="xs:string"/>
+        <xs:attribute name="star" type="xs:string"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="Field">
+    <xs:complexContent mixed="true">
+      <xs:extension base="OpenContent">
+        <xs:attribute name="name" type="xs:string"/>
+        <xs:attribute name="type" type="xs:string"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="Label">
+    <xs:complexContent mixed="true">
+      <xs:extension base="OpenContent">
+        <xs:attribute name="id" type="xs:string"/>
+        <xs:attribute name="name" type="xs:string"/>
+        <xs:attribute name="deleted" type="xs:string"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:element name="database" type="OpenContent"/>
+  <xs:element name="card" type="Card"/>
+  <xs:element name="field" type="Field"/>
+  <xs:element name="label" type="Label"/>
+  <xs:element name="label_id" type="OpenContent"/>
+  <xs:element name="notes" type="OpenContent"/>
+</xs:schema>

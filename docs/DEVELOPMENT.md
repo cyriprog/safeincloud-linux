@@ -121,6 +121,31 @@ their syntax with `msgfmt --check`.
 - **Copy:** the application's clipboard is cleared after 30 seconds or on
   locking; content copied by other applications in the meantime is preserved.
 
+### Debug XML export
+
+In a debug build (`cargo run --locked`, not the normal release build), unlock
+the database and use the debug menu in the toolbar to export redacted XML.
+Confirm the warning and choose a new local filename. The export reads the
+encrypted database currently saved on disk using the unlocked session;
+unsaved in-memory changes are excluded. It is unavailable while the database is
+locked or synchronization is in progress. Existing files are never overwritten.
+The new plaintext file is created with private permissions (0600 on Linux).
+
+All field values, notes, unknown attributes and text, comments and processing
+instruction data are masked, including content in deleted cards, templates and
+extensions. Element and attribute names, namespace information and processing
+instruction targets remain. To help comparison, the export retains recognized
+card and label IDs and names, card titles, field names and types, label
+references, and boolean visibility/favorite flags. Other attribute values are
+masked. The export describes the XML tree, not the exact original byte
+representation.
+
+**This is not anonymization.** All retained names and values, including XML
+attribute names, namespace URIs and processing instruction targets, can
+themselves contain secrets or personal information. Review and edit the file
+before sharing it, store it securely and delete it when no longer needed. See
+[FORMAT.md](FORMAT.md) for what the application reads.
+
 ## Google Drive
 
 Without a file argument, the app opens a known encrypted working copy even

@@ -125,6 +125,151 @@ fn namespaced_extensions_cannot_collide_with_known_elements() {
     assert!(saved_xml.contains("x:data=\"opaque\""));
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn debug_export_redacts_saved_document_without_changing_the_open_vault() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("vault.db");
+    let destination = directory.path().join("diagnostic.xml");
+    let xml = br#"<?before private-pi?><database xmlns:x="urn:test" private="root-secret">
+        <!--private-comment--><label id="9" name="Work" deleted="false"/>
+        <card id="7" title="Saved title" star="true" private="card-secret">
+          <field name="Password" type="password" extra="attribute-secret"><![CDATA[password-secret]]><history value="history-secret">old-secret</history>tail-secret</field>
+          <field name="PIN" type="PIN">pin-secret</field>
+          <field name="Secret" type="secret">secret-value</field>
+          <field name="Login" type="login">login-secret</field>
+          <field name="Whitespace" type="password">  </field>
+          <field name="Whitespace CDATA" type="pin"><![CDATA[ ]]></field>
+          <notes>notes-secret</notes><label_id>9<extra>nested-label-secret</extra>trailing-label-secret</label_id>
+          <x:field name="extension-name" type="password">extension-secret</x:field>
+          <?inside inside-secret?>
+        </card>
+        <card id="8" title="Deleted" deleted="true"><field name="PIN" type="pin">deleted-secret</field></card>
+        <card id="10" title="Template" template="true"><field name="Secret" type="secret">template-secret</field></card>
+        <unknown title="unknown-secret"><field name="nested-secret">nested-value</field></unknown>
+        </database><!--after-secret-->"#;
+    let encrypted = encrypt(xml, PASSWORD, 2).unwrap();
+    fs::write(&path, &encrypted).unwrap();
+    let mut vault = Vault::open(&path, PASSWORD).unwrap();
+    vault
+        .upsert(Some("7"), "Pending title", &[field("pending-secret")], "")
+        .unwrap();
+
+    vault.export_redacted(&destination).unwrap();
+    let output = fs::read(&destination).unwrap();
+    let (document, root_index) = parse_document(&output).unwrap();
+    let root = document[root_index].as_element().unwrap();
+    let card = children(root, "card").next().unwrap();
+    assert_eq!(attr(card, "title"), "Saved title");
+    assert_eq!(attr(card, "id"), "7");
+    assert_eq!(attr(card, "star"), "true");
+    assert_eq!(text(children(card, "label_id").next().unwrap()), "9");
+    let fields: Vec<_> = children(card, "field").collect();
+    assert_eq!(attr(fields[0], "name"), "Password");
+    assert_eq!(attr(fields[1], "type"), "PIN");
+    assert_eq!(text(fields[0]), "[REDACTED]");
+    assert_eq!(text(fields[4]), "[REDACTED]");
+    assert_eq!(text(fields[5]), "[REDACTED]");
+    let output = String::from_utf8(output).unwrap();
+    for secret in [
+        "private-pi",
+        "private-comment",
+        "root-secret",
+        "card-secret",
+        "attribute-secret",
+        "password-secret",
+        "history-secret",
+        "old-secret",
+        "tail-secret",
+        "pin-secret",
+        "secret-value",
+        "login-secret",
+        "notes-secret",
+        "nested-label-secret",
+        "trailing-label-secret",
+        "extension-name",
+        "extension-secret",
+        "inside-secret",
+        "deleted-secret",
+        "template-secret",
+        "unknown-secret",
+        "nested-secret",
+        "nested-value",
+        "after-secret",
+        "pending-secret",
+        "Pending title",
+    ] {
+        assert!(!output.contains(secret), "export contains {secret}");
+    }
+    assert!(output.contains("<history"));
+    assert!(output.contains("<x:field"));
+    assert_eq!(fs::read(&path).unwrap(), encrypted);
+    assert_eq!(vault.cards()[0].title, "Pending title");
+    assert!(vault.dirty);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&destination).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn debug_export_never_overwrites_or_falls_back_to_memory() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("vault.db");
+    let destination = directory.path().join("existing.xml");
+    let encrypted = encrypt(XML, PASSWORD, 2).unwrap();
+    fs::write(&path, &encrypted).unwrap();
+    fs::write(&destination, b"existing").unwrap();
+    let vault = Vault::open(&path, PASSWORD).unwrap();
+
+    assert!(vault.export_redacted(&destination).is_err());
+    assert_eq!(fs::read(&destination).unwrap(), b"existing");
+    assert!(vault.export_redacted(&path).is_err());
+    assert_eq!(fs::read(&path).unwrap(), encrypted);
+    #[cfg(unix)]
+    {
+        let link = directory.path().join("link.xml");
+        std::os::unix::fs::symlink(&destination, &link).unwrap();
+        assert!(vault.export_redacted(&link).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"existing");
+    }
+    let replaced_destination = directory.path().join("replaced.xml");
+    fs::write(&path, encrypt(XML, "different password", 2).unwrap()).unwrap();
+    assert!(vault.export_redacted(&replaced_destination).is_err());
+    assert!(!replaced_destination.exists());
+    fs::remove_file(&path).unwrap();
+    let missing_destination = directory.path().join("missing.xml");
+    assert!(vault.export_redacted(&missing_destination).is_err());
+    assert!(!missing_destination.exists());
+    assert_eq!(
+        fs::read_dir(directory.path()).unwrap().count(),
+        if cfg!(unix) { 2 } else { 1 }
+    );
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn debug_export_preserves_public_fixture_structure() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("vault.db");
+    let destination = directory.path().join("diagnostic.xml");
+    fs::write(&path, fixture()).unwrap();
+    let vault = Vault::open(&path, "foobar").unwrap();
+    vault.export_redacted(&destination).unwrap();
+    let (document, root_index) = parse_document(&fs::read(destination).unwrap()).unwrap();
+    let root = document[root_index].as_element().unwrap();
+    assert!(children(root, "card").any(|card| attr(card, "id") == "101"));
+    assert!(children(root, "label").any(|label| attr(label, "name") == "Geschäftlich"));
+    assert!(children(root, "card")
+        .flat_map(|card| children(card, "field"))
+        .all(|field| text(field).trim().is_empty() || text(field) == "[REDACTED]"));
+}
+
 #[test]
 fn saves_are_atomic_encrypted_and_backed_up() {
     let directory = tempfile::tempdir().unwrap();

@@ -509,6 +509,120 @@ fn stamp(element: &mut Element) {
         .insert("time_stamp".into(), next.to_string());
 }
 
+fn write_document(document: &[XMLNode], output: &mut impl Write) -> Result<()> {
+    for node in document {
+        match node {
+            XMLNode::Element(e) => e.write_with_config(
+                &mut *output,
+                EmitterConfig::new()
+                    .write_document_declaration(false)
+                    .autopad_comments(false),
+            )?,
+            XMLNode::Comment(s) => write!(output, "<!--{}-->", s)?,
+            XMLNode::ProcessingInstruction(name, data) => {
+                write!(output, "<?{}", name)?;
+                if let Some(s) = data {
+                    write!(output, " {}", s)?;
+                }
+                write!(output, "?>")?;
+            }
+            XMLNode::Text(s) => output.write_all(s.as_bytes())?,
+            XMLNode::CData(s) => write!(output, "<![CDATA[{}]]>", s)?,
+        }
+    }
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy)]
+enum ExportContext {
+    Document,
+    Database,
+    Card,
+    Label,
+    Field,
+    LabelId,
+    Unknown,
+}
+
+#[cfg(debug_assertions)]
+fn redact_node(node: &mut XMLNode, context: ExportContext) {
+    const REDACTED: &str = "[REDACTED]";
+    match node {
+        XMLNode::Element(element) => {
+            for (name, value) in &mut element.attributes {
+                let keep = match context {
+                    ExportContext::Card => matches!(name.as_str(), "id" | "title"),
+                    ExportContext::Label => matches!(name.as_str(), "id" | "name"),
+                    ExportContext::Field => matches!(name.as_str(), "name" | "type"),
+                    _ => false,
+                } || (matches!(context, ExportContext::Card | ExportContext::Label)
+                    && matches!(name.as_str(), "deleted" | "template" | "star")
+                    && (value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false")));
+                if !keep {
+                    value.zeroize();
+                    value.push_str(REDACTED);
+                }
+            }
+            let mut leading = true;
+            for child in &mut element.children {
+                if child.as_element().is_some() {
+                    leading = false;
+                }
+                let child_context = match child.as_element() {
+                    Some(e) if matches!(context, ExportContext::Database) && known(e, "card") => {
+                        ExportContext::Card
+                    }
+                    Some(e) if matches!(context, ExportContext::Database) && known(e, "label") => {
+                        ExportContext::Label
+                    }
+                    Some(e) if matches!(context, ExportContext::Card) && known(e, "field") => {
+                        ExportContext::Field
+                    }
+                    Some(e) if matches!(context, ExportContext::Card) && known(e, "label_id") => {
+                        ExportContext::LabelId
+                    }
+                    None if matches!(context, ExportContext::Database | ExportContext::Card) => {
+                        context
+                    }
+                    _ => ExportContext::Unknown,
+                };
+                if matches!(context, ExportContext::LabelId)
+                    && leading
+                    && matches!(child, XMLNode::Text(_) | XMLNode::CData(_))
+                {
+                    continue;
+                }
+                redact_node(child, child_context);
+            }
+        }
+        XMLNode::Text(value) => {
+            if !matches!(
+                context,
+                ExportContext::Document | ExportContext::Database | ExportContext::Card
+            ) || !value.trim().is_empty()
+            {
+                value.zeroize();
+                value.push_str(REDACTED);
+            }
+        }
+        XMLNode::CData(value) => {
+            value.zeroize();
+            value.push_str(REDACTED);
+        }
+        XMLNode::Comment(value) => {
+            value.zeroize();
+            value.push_str(REDACTED);
+        }
+        XMLNode::ProcessingInstruction(_, data) => {
+            if let Some(value) = data {
+                value.zeroize();
+                value.push_str(REDACTED);
+            }
+        }
+    }
+}
+
 impl Vault {
     pub fn open(path: impl AsRef<Path>, password: &str) -> Result<Self> {
         Self::from_encrypted(path.as_ref(), &read_bounded(path.as_ref())?, password)
@@ -665,28 +779,41 @@ impl Vault {
     }
     pub fn encrypted(&self) -> Result<Vec<u8>> {
         let mut xml = Zeroizing::new(Vec::new());
-        // Serialize document-level comments/PIs as well as nodes within database.
-        for node in &self.document {
-            match node {
-                XMLNode::Element(e) => e.write_with_config(
-                    &mut *xml,
-                    EmitterConfig::new()
-                        .write_document_declaration(false)
-                        .autopad_comments(false),
-                )?,
-                XMLNode::Comment(s) => write!(&mut *xml, "<!--{}-->", s)?,
-                XMLNode::ProcessingInstruction(name, data) => {
-                    write!(&mut *xml, "<?{}", name)?;
-                    if let Some(s) = data {
-                        write!(&mut *xml, " {}", s)?;
-                    }
-                    write!(&mut *xml, "?>")?;
-                }
-                XMLNode::Text(s) => xml.extend_from_slice(s.as_bytes()),
-                XMLNode::CData(s) => write!(&mut *xml, "<![CDATA[{}]]>", s)?,
-            }
-        }
+        write_document(&self.document, &mut *xml)?;
         encrypt(&xml, &self.password, self.version)
+    }
+    #[cfg(debug_assertions)]
+    pub fn export_redacted(&self, destination: &Path) -> Result<()> {
+        let mut saved = Self::open(&self.path, &self.password)
+            .context(tr("Cannot open the saved database for export"))?;
+        for (index, node) in saved.document.iter_mut().enumerate() {
+            let context = if index == saved.root_index {
+                ExportContext::Database
+            } else {
+                ExportContext::Document
+            };
+            redact_node(node, context);
+        }
+        let parent = destination
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let mut temporary = tempfile::Builder::new()
+            .prefix(".safeincloud-export-")
+            .tempfile_in(parent)
+            .context(tr("Cannot create the export file"))?;
+        write_document(&saved.document, &mut temporary).context(tr("Cannot write the export"))?;
+        temporary
+            .as_file()
+            .sync_all()
+            .context(tr("Cannot write the export"))?;
+        temporary
+            .persist_noclobber(destination)
+            .map_err(|error| error.error)
+            .context(tr(
+                "Cannot create the export file; existing files are not overwritten",
+            ))?;
+        Ok(())
     }
     pub fn snapshot_digest(&self) -> [u8; 32] {
         self.snapshot

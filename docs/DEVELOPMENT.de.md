@@ -121,6 +121,32 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
 - **Kopieren:** die eigene Zwischenablage wird nach 30 Sekunden oder beim Sperren
   geleert; inzwischen von anderen Anwendungen kopierte Inhalte bleiben erhalten.
 
+### Debug-XML-Export
+
+In einem Debug-Build (`cargo run --locked`, nicht im regulären Release-Build)
+die Datenbank entsperren und im Debug-Menü der Werkzeugleiste den bereinigten
+XML-Export wählen. Nach der Warnung einen neuen lokalen Dateinamen wählen. Der
+Export liest die auf dem Datenträger gespeicherte verschlüsselte Datenbank mit
+der entsperrten Sitzung; ungespeicherte Änderungen sind nicht enthalten. Bei
+gesperrter Datenbank und während der Synchronisierung ist er nicht verfügbar.
+Vorhandene Dateien werden nie überschrieben. Die Klartextdatei wird mit privaten
+Rechten erstellt (0600 unter Linux).
+
+Feldwerte, Notizen, unbekannte Attribute und Texte, Kommentare und Daten von
+Verarbeitungsanweisungen werden maskiert, auch in gelöschten Einträgen,
+Vorlagen und Erweiterungen. Element- und Attributnamen, Namensrauminformationen
+und Ziele von Verarbeitungsanweisungen bleiben erhalten. Für den Vergleich
+bleiben bekannte Eintrags- und Label-IDs und Namen, Eintragstitel, Feldnamen
+und -typen, Label-Verweise sowie boolesche Sichtbarkeits- und
+Favoritenmarkierungen erhalten. Andere Attributwerte werden maskiert. Der
+Export beschreibt den XML-Baum, nicht die ursprüngliche Byte-Darstellung.
+
+**Dies ist keine Anonymisierung.** Alle erhaltenen Namen und Werte, einschließlich
+XML-Attributnamen, Namensraum-URIs und Zielen von Verarbeitungsanweisungen,
+können selbst Geheimnisse oder persönliche Daten enthalten. Die Datei vor einer
+Weitergabe prüfen und bearbeiten, sicher aufbewahren und nach Gebrauch löschen.
+[FORMAT.md](FORMAT.md) beschreibt die gelesenen XML-Daten.
+
 ## Google Drive
 
 Ohne Dateiparameter öffnet die App eine bekannte verschlüsselte Arbeitskopie
