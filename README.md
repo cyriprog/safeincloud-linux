@@ -1,28 +1,30 @@
 # SafeInCloud Linux
 
-Ein inoffizieller Linux-Client für den Passwortmanager [SafeInCloud](https://www.safe-in-cloud.com/),
-geschrieben in Rust mit GTK4. Er öffnet einen vorhandenen verschlüsselten
-SafeInCloud-Tresor, lokal oder aus Google Drive, durchsucht und bearbeitet die
-Einträge und erzeugt neue Passwörter. Das Projekt ist eigenständig und steht in
-keiner Verbindung zu SafeInCloud SAS.
+[Deutsch](README.de.md)
 
-![SafeInCloud Linux mit fiktiven Beispieldaten](docs/images/ui-preview.png)
+An unofficial Linux client for the [SafeInCloud](https://www.safe-in-cloud.com/)
+password manager, written in Rust with GTK4. It opens an existing encrypted
+SafeInCloud vault, locally or from Google Drive, lets you search and edit
+entries, and generates new passwords. This independent project is not affiliated
+with SafeInCloud SAS.
 
-Das Bild zeigt die Demo mit fiktiven Beispieldaten.
+![SafeInCloud Linux with fictional sample data](docs/images/ui-preview.png)
 
-## Ausprobieren
+The image shows the demo with fictional sample data.
 
-Voraussetzungen: Rust ab 1.92 mit Cargo, GTK4 ab 4.8, Fontconfig und die
-üblichen C-Buildwerkzeuge.
+## Try it
+
+Requirements: Rust 1.92 or later with Cargo, GTK4 4.8 or later, Fontconfig,
+Gettext and the usual C build tools.
 
 ```sh
 # Fedora
-sudo dnf install gcc pkgconf-pkg-config gtk4-devel fontconfig-devel
-# Ubuntu 24.04 / Debian mit GTK4 ab 4.8
-sudo apt install build-essential pkg-config libgtk-4-dev libfontconfig1-dev
+sudo dnf install gcc pkgconf-pkg-config gtk4-devel fontconfig-devel gettext
+# Ubuntu 24.04 / Debian with GTK4 4.8 or later
+sudo apt install build-essential pkg-config libgtk-4-dev libfontconfig1-dev gettext
 ```
 
-Bauen und die Demo starten:
+Build and launch the demo:
 
 ```sh
 git clone https://github.com/vassiljevnikita-sudo/safeincloud-linux.git
@@ -31,54 +33,61 @@ cargo build --locked --release
 target/release/safeincloud-linux --demo
 ```
 
-`--demo` öffnet nur fiktive, temporäre Beispieldaten. Für die Website-Icons
-kontaktiert die Demo die öffentlichen Beispiel-Websites. Eine eigene Datei
-öffnet `target/release/safeincloud-linux --vault /pfad/zu/SafeInCloud.db`.
-`./scripts/install.sh` installiert Programm und Menüeintrag nach `~/.local`.
-Google Drive, Prüfungen und alle Abläufe stehen in [Entwicklung und Betrieb](docs/DEVELOPMENT.md).
+`--demo` opens only fictional, temporary sample data. The demo contacts public
+example websites to retrieve their icons. To open your own file, run
+`target/release/safeincloud-linux --vault /path/to/SafeInCloud.db`.
+`./scripts/install.sh` installs the program and its menu entry in `~/.local`.
+See [Development and operation](docs/DEVELOPMENT.md) for Google Drive, checks
+and complete workflows.
 
-## Status und Grenzen
+The interface follows the system language for French and German and otherwise
+uses English. Existing vault content is not translated.
 
-Experimentell (Version 1.0.0). Bekannte Grenzen:
+## Status and limitations
 
-- Die Rust-Portierung wurde nicht schreibend an der echten Drive-Datei getestet.
-- Ein vollständiger Roundtrip aller XML-Features mit der aktuellen
-  Windows-Anwendung ist nicht belegt ([WRITING.md](docs/WRITING.md), [FORMAT.md](docs/FORMAT.md)).
-  Unbekannte XML-Elemente und Anhänge bleiben erhalten, ihre Bedeutung ist
-  aber nicht umgesetzt.
-- Für die Google-Drive-Anmeldung braucht die App die offizielle, lokal
-  heruntergeladene `SafeInCloud.exe`. Sie liest daraus nur die Client-Konfiguration
-  und führt die Datei nicht aus ([GOOGLE_WINDOWS.md](docs/GOOGLE_WINDOWS.md)).
-- Die Oberfläche ist deutsch.
-- Kein externes Sicherheitsaudit.
+Experimental (version 1.0.0). Known limitations:
 
-## Technik
+- The Rust port has not been tested writing to a real Drive file.
+- A complete round trip of all XML features with the current Windows
+  application has not been established ([WRITING.md](docs/WRITING.md),
+  [FORMAT.md](docs/FORMAT.md)). Unknown XML elements and attachments are
+  preserved, but their semantics are not implemented.
+- Google Drive sign-in requires the official `SafeInCloud.exe` downloaded
+  locally. The application reads only its client configuration and does not
+  execute it ([GOOGLE_WINDOWS.md](docs/GOOGLE_WINDOWS.md)).
+- No external security audit has been performed.
 
-Rust (Edition 2021) mit gtk4-rs für die Oberfläche. Der Tresor bleibt im
-SafeInCloud-Format (AES-CBC, PBKDF2-SHA1, zlib); die App liest und schreibt es
-selbst. Google Drive läuft über OAuth mit PKCE und `reqwest` mit rustls, die
-Passwortbewertung lokal über zxcvbn. CI auf GitHub Actions prüft Formatierung,
-Clippy, Tests, einen GTK-Oberflächentest unter Xvfb und den Release-Build.
-Mehr in der [Linux-Architektur](docs/LINUX_STACK.md) und der [Formatdokumentation](docs/FORMAT.md).
+## Technology
 
-## Meine Rolle
+Rust (edition 2021) with gtk4-rs for the interface. The vault remains in the
+SafeInCloud format (AES-CBC, PBKDF2-SHA1, zlib), which the application reads and
+writes itself. Google Drive uses OAuth with PKCE and `reqwest` with rustls;
+password strength is assessed locally with zxcvbn. GitHub Actions CI checks
+formatting, Clippy, tests, a GTK interface test under Xvfb, and the release
+build. See the [Linux architecture](docs/LINUX_STACK.md) and
+[format documentation](docs/FORMAT.md).
 
-Nikita Vassiljev ([GitHub](https://github.com/vassiljevnikita-sudo)). Ich habe
-das Projekt angelegt und mit KI-Coding-Agenten gebaut. Ihre Arbeitsanweisungen
-stehen in [AGENTS.md](AGENTS.md). Das Projekt ist komplett in einer Nacht gevibecodet, weil mir mein Passwortmanager auf Linux gefehlt hat. Er funktioniert wie die Windows native Version und das ist alles was für mich gezählt hat.
+## My role
 
-## Herkunft und Lizenz
+Nikita Vassiljev ([GitHub](https://github.com/vassiljevnikita-sudo)). I created
+this project and built it with AI coding agents. Their instructions are in
+[AGENTS.md](AGENTS.md). I vibe-coded the entire project in one night because I
+missed my password manager on Linux. It works like the native Windows version,
+which was all that mattered to me.
 
-Die Formatimplementierung und die öffentliche Testdatei bauen auf
-[Max Schmitts golang-safe-in-cloud](https://github.com/mxschmitt/golang-safe-in-cloud)
-auf ([Referenzstand 8819e485](https://github.com/mxschmitt/golang-safe-in-cloud/tree/8819e485adaa349c404735509dae0540534b6ac3),
-Copyright © 2017 Max Schmitt, MIT). Der vollständige ursprüngliche Lizenztext bleibt
-in [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE) erhalten. Die proprietäre
-Windows-Anwendung dient separat als Interoperabilitätsreferenz und wird nicht
-mitgeliefert. Weitere Quellen und Lizenzen: [Drittanbieterhinweise](THIRD_PARTY_NOTICES.md).
+## Attribution and license
 
-Der eigene Code steht unter der MIT-Lizenz ([LICENSE](LICENSE)).
+The format implementation and public test file are based on
+[Max Schmitt's golang-safe-in-cloud](https://github.com/mxschmitt/golang-safe-in-cloud)
+([reference revision 8819e485](https://github.com/mxschmitt/golang-safe-in-cloud/tree/8819e485adaa349c404735509dae0540534b6ac3),
+Copyright © 2017 Max Schmitt, MIT). The complete original license text remains
+in [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE). The proprietary Windows
+application is a separate interoperability reference and is not included.
+See the [third-party notices](THIRD_PARTY_NOTICES.md) for other sources and licenses.
 
-## Für Coding-Agenten
+The project's own code is under the MIT license ([LICENSE](LICENSE)).
 
-Glossar, Designphilosophie und Arbeitsprinzipien für die Agenten stehen in [AGENTS.md](AGENTS.md).
+## For coding agents
+
+The glossary, design philosophy and working principles for agents are in
+[AGENTS.md](AGENTS.md).

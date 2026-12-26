@@ -2,6 +2,7 @@
 //!
 //! Format interoperability is based on Max Schmitt's MIT-licensed
 //! golang-safe-in-cloud. See THIRD_PARTY_LICENSE. CBC provides no authenticity.
+use crate::i18n::tr;
 use aes::{Aes128, Aes192, Aes256};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use cbc::cipher::{
@@ -70,20 +71,20 @@ fn password_bytes(password: &str, version: u8) -> Zeroizing<Vec<u8>> {
 fn array<'a>(data: &'a [u8], position: &mut usize) -> Result<&'a [u8]> {
     let length = *data
         .get(*position)
-        .ok_or_else(|| anyhow!("Truncated database header"))? as usize;
+        .ok_or_else(|| anyhow!("{}", tr("Truncated database header")))? as usize;
     *position += 1;
     let end = position
         .checked_add(length)
-        .ok_or_else(|| anyhow!("Invalid header"))?;
+        .ok_or_else(|| anyhow!("{}", tr("Invalid header")))?;
     let value = data
         .get(*position..end)
-        .ok_or_else(|| anyhow!("Truncated database header"))?;
+        .ok_or_else(|| anyhow!("{}", tr("Truncated database header")))?;
     *position = end;
     Ok(value)
 }
 
 fn pack(output: &mut Vec<u8>, value: &[u8]) -> Result<()> {
-    ensure!(value.len() <= 255, "Invalid header array");
+    ensure!(value.len() <= 255, "{}", tr("Invalid header array"));
     output.push(value.len() as u8);
     output.extend_from_slice(value);
     Ok(())
@@ -92,27 +93,28 @@ fn pack(output: &mut Vec<u8>, value: &[u8]) -> Result<()> {
 fn decrypt_cbc(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     ensure!(
         iv.len() == 16 && !data.is_empty() && data.len().is_multiple_of(16),
-        "Incorrect password or damaged database"
+        "{}",
+        tr("Incorrect password or damaged database")
     );
     let result = match key.len() {
         16 => cbc::Decryptor::<Aes128>::new_from_slices(key, iv)
-            .map_err(|_| anyhow!("Invalid cipher key"))?
+            .map_err(|_| anyhow!("{}", tr("Invalid cipher key")))?
             .decrypt_padded_vec_mut::<NoPadding>(data),
         24 => cbc::Decryptor::<Aes192>::new_from_slices(key, iv)
-            .map_err(|_| anyhow!("Invalid cipher key"))?
+            .map_err(|_| anyhow!("{}", tr("Invalid cipher key")))?
             .decrypt_padded_vec_mut::<NoPadding>(data),
         32 => cbc::Decryptor::<Aes256>::new_from_slices(key, iv)
-            .map_err(|_| anyhow!("Invalid cipher key"))?
+            .map_err(|_| anyhow!("{}", tr("Invalid cipher key")))?
             .decrypt_padded_vec_mut::<NoPadding>(data),
-        _ => bail!("Invalid payload key"),
+        _ => bail!("{}", tr("Invalid payload key")),
     }
-    .map_err(|_| anyhow!("Incorrect password or damaged database"))?;
+    .map_err(|_| anyhow!("{}", tr("Incorrect password or damaged database")))?;
     Ok(Zeroizing::new(result))
 }
 
 fn encrypt_cbc(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     Ok(cbc::Encryptor::<Aes256>::new_from_slices(key, iv)
-        .map_err(|_| anyhow!("Invalid cipher key"))?
+        .map_err(|_| anyhow!("{}", tr("Invalid cipher key")))?
         .encrypt_padded_vec_mut::<Pkcs7>(data))
 }
 
@@ -121,20 +123,21 @@ fn encrypt_cbc(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>> {
 fn verify_key(expected: &[u8], actual: &[u8]) -> Result<()> {
     ensure!(
         actual.len() == expected.len(),
-        "Incorrect password or damaged key descriptor"
+        "{}",
+        tr("Incorrect password or damaged key descriptor")
     );
     let mut a = <Hmac<Sha256> as Mac>::new_from_slice(b"SafeInCloud key verification")?;
     a.update(expected);
     let mut b = <Hmac<Sha256> as Mac>::new_from_slice(b"SafeInCloud key verification")?;
     b.update(actual);
     a.verify_slice(&b.finalize().into_bytes())
-        .map_err(|_| anyhow!("Incorrect password or damaged key descriptor"))
+        .map_err(|_| anyhow!("{}", tr("Incorrect password or damaged key descriptor")))
 }
 
 /// Reject DTDs and bound nesting before xmltree's recursive tree construction.
 fn check_xml_limits(xml: &[u8]) -> Result<()> {
-    let text = std::str::from_utf8(xml).context("Database XML must be UTF-8")?;
-    ensure!(xml.len() <= MAX_XML, "XML exceeds 64 MiB limit");
+    let text = std::str::from_utf8(xml).context(tr("Database XML must be UTF-8"))?;
+    ensure!(xml.len() <= MAX_XML, "{}", tr("XML exceeds 64 MiB limit"));
     let mut rest = text;
     let mut depth = 0usize;
     let mut elements = 0usize;
@@ -152,7 +155,7 @@ fn check_xml_limits(xml: &[u8]) -> Result<()> {
         if let Some((end, offset)) = special {
             let stop = rest[offset..]
                 .find(end)
-                .ok_or_else(|| anyhow!("Invalid XML"))?
+                .ok_or_else(|| anyhow!("{}", tr("Invalid XML")))?
                 + offset
                 + end.len();
             rest = &rest[stop..];
@@ -160,7 +163,8 @@ fn check_xml_limits(xml: &[u8]) -> Result<()> {
         }
         ensure!(
             !rest.starts_with("<!"),
-            "DTD and entity declarations are forbidden"
+            "{}",
+            tr("DTD and entity declarations are forbidden")
         );
         let mut quote = None;
         let mut stop = None;
@@ -176,22 +180,22 @@ fn check_xml_limits(xml: &[u8]) -> Result<()> {
                 break;
             }
         }
-        let stop = stop.ok_or_else(|| anyhow!("Invalid XML"))?;
+        let stop = stop.ok_or_else(|| anyhow!("{}", tr("Invalid XML")))?;
         if rest.starts_with("</") {
             depth = depth
                 .checked_sub(1)
-                .ok_or_else(|| anyhow!("Invalid XML nesting"))?;
+                .ok_or_else(|| anyhow!("{}", tr("Invalid XML nesting")))?;
         } else {
             elements += 1;
-            ensure!(elements <= 250_000, "Too many XML elements");
+            ensure!(elements <= 250_000, "{}", tr("Too many XML elements"));
             if !rest[..stop].trim_end().ends_with('/') {
                 depth += 1;
             }
-            ensure!(depth <= 128, "XML nesting exceeds limit");
+            ensure!(depth <= 128, "{}", tr("XML nesting exceeds limit"));
         }
         rest = &rest[stop + 1..];
     }
-    ensure!(depth == 0, "Invalid XML nesting");
+    ensure!(depth == 0, "{}", tr("Invalid XML nesting"));
     Ok(())
 }
 
@@ -207,7 +211,7 @@ fn parse_document(xml: &[u8]) -> Result<(Vec<XMLNode>, usize)> {
     let mut document = Vec::new();
     let mut stack: Vec<Element> = Vec::new();
     for event in EventReader::new_with_config(xml, config) {
-        let node = match event.context("Invalid database XML")? {
+        let node = match event.context(tr("Invalid database XML"))? {
             XmlEvent::StartElement {
                 name,
                 attributes,
@@ -228,9 +232,11 @@ fn parse_document(xml: &[u8]) -> Result<(Vec<XMLNode>, usize)> {
                 stack.push(element);
                 continue;
             }
-            XmlEvent::EndElement { .. } => {
-                XMLNode::Element(stack.pop().ok_or_else(|| anyhow!("Invalid XML nesting"))?)
-            }
+            XmlEvent::EndElement { .. } => XMLNode::Element(
+                stack
+                    .pop()
+                    .ok_or_else(|| anyhow!("{}", tr("Invalid XML nesting")))?,
+            ),
             XmlEvent::Characters(s) | XmlEvent::Whitespace(s) => XMLNode::Text(s),
             XmlEvent::CData(s) => XMLNode::CData(s),
             XmlEvent::Comment(s) => XMLNode::Comment(s),
@@ -250,26 +256,40 @@ fn parse_document(xml: &[u8]) -> Result<(Vec<XMLNode>, usize)> {
         .enumerate()
         .filter_map(|(i, n)| n.as_element().map(|_| i))
         .collect();
-    ensure!(roots.len() == 1, "Expected one XML document element");
+    ensure!(
+        roots.len() == 1,
+        "{}",
+        tr("Expected one XML document element")
+    );
     let index = roots[0];
     let root = document[index].as_element().unwrap();
     ensure!(
         root.name == "database" && root.namespace.is_none(),
-        "Unexpected XML document"
+        "{}",
+        tr("Unexpected XML document")
     );
     Ok((document, index))
 }
 
 pub fn decrypt(data: &[u8], password: &str) -> Result<Vec<u8>> {
-    ensure!(data.len() <= MAX_FILE, "Database exceeds 32 MiB limit");
+    ensure!(
+        data.len() <= MAX_FILE,
+        "{}",
+        tr("Database exceeds 32 MiB limit")
+    );
     ensure!(
         data.len() >= 3 && data[..2] == [5, 5] && matches!(data[2], 1 | 2),
-        "Unsupported database format/version"
+        "{}",
+        tr("Unsupported database format/version")
     );
     let mut position = 3;
     let salt = array(data, &mut position)?;
     let iv = array(data, &mut position)?;
-    ensure!(!salt.is_empty() && iv.len() == 16, "Invalid outer header");
+    ensure!(
+        !salt.is_empty() && iv.len() == 16,
+        "{}",
+        tr("Invalid outer header")
+    );
     let key_salt = array(data, &mut position)?;
     let wrapped = array(data, &mut position)?;
     let mut outer = Zeroizing::new([0u8; 32]);
@@ -302,16 +322,21 @@ pub fn decrypt(data: &[u8], password: &str) -> Result<Vec<u8>> {
                 &mut *chunk,
                 FlushDecompress::None,
             )
-            .context("Invalid compressed database")?;
+            .context(tr("Invalid compressed database"))?;
         let produced = (decoder.total_out() - previous_out) as usize;
-        ensure!(xml.len() + produced <= MAX_XML, "XML exceeds 64 MiB limit");
+        ensure!(
+            xml.len() + produced <= MAX_XML,
+            "{}",
+            tr("XML exceeds 64 MiB limit")
+        );
         xml.extend_from_slice(&chunk[..produced]);
         if status == Status::StreamEnd {
             break;
         }
         ensure!(
             decoder.total_in() > previous_in || produced > 0,
-            "Truncated compressed database"
+            "{}",
+            tr("Truncated compressed database")
         );
     }
     let (mut document, _) = parse_document(&xml)?;
@@ -322,7 +347,8 @@ pub fn decrypt(data: &[u8], password: &str) -> Result<Vec<u8>> {
 pub fn encrypt(xml: &[u8], password: &str, version: u8) -> Result<Vec<u8>> {
     ensure!(
         matches!(version, 1 | 2) && xml.len() <= MAX_XML,
-        "Unsupported version or oversized XML"
+        "{}",
+        tr("Unsupported version or oversized XML")
     );
     let mut salt = [0; 64];
     let mut iv = [0; 16];
@@ -359,7 +385,8 @@ pub fn encrypt(xml: &[u8], password: &str, version: u8) -> Result<Vec<u8>> {
     output.extend(encrypt_cbc(&*key, &payload_iv, &compressed)?);
     ensure!(
         output.len() <= MAX_FILE,
-        "Encrypted database exceeds 32 MiB limit"
+        "{}",
+        tr("Encrypted database exceeds 32 MiB limit")
     );
     Ok(output)
 }
@@ -367,10 +394,14 @@ pub fn encrypt(xml: &[u8], password: &str, version: u8) -> Result<Vec<u8>> {
 fn read_bounded(path: &Path) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     File::open(path)
-        .with_context(|| format!("Cannot open {}", path.display()))?
+        .with_context(|| tr("Cannot open {path}").replace("{path}", &path.display().to_string()))?
         .take((MAX_FILE + 1) as u64)
         .read_to_end(&mut data)?;
-    ensure!(data.len() <= MAX_FILE, "Database exceeds 32 MiB limit");
+    ensure!(
+        data.len() <= MAX_FILE,
+        "{}",
+        tr("Database exceeds 32 MiB limit")
+    );
     Ok(data)
 }
 fn digest(data: &[u8]) -> [u8; 32] {
@@ -508,7 +539,7 @@ impl Vault {
             .iter_mut()
             .filter_map(XMLNode::as_mut_element)
             .find(|e| known(e, "card") && e.attributes.get("id").is_some_and(|value| value == id))
-            .ok_or_else(|| anyhow!("Card no longer exists"))
+            .ok_or_else(|| anyhow!("{}", tr("Card no longer exists")))
     }
     pub fn cards(&self) -> Vec<Card> {
         children(self.root(), "card")
@@ -673,7 +704,8 @@ impl Vault {
     pub fn replace_from_encrypted(&mut self, data: &[u8]) -> Result<()> {
         ensure!(
             !self.dirty,
-            "Unsaved changes; save or discard before reloading"
+            "{}",
+            tr("Unsaved changes; save or discard before reloading")
         );
         let fresh = Self::from_encrypted(&self.path, data, &self.password)?;
         *self = fresh;
@@ -690,7 +722,8 @@ impl Vault {
         let original = read_bounded(&self.path)?;
         ensure!(
             digest(&original) == self.snapshot,
-            "Database changed outside this app; reload before saving"
+            "{}",
+            tr("Database changed outside this app; reload before saving")
         );
         if !self.dirty {
             return Ok(());
@@ -704,7 +737,7 @@ impl Vault {
         let filename = self
             .path
             .file_name()
-            .ok_or_else(|| anyhow!("Database has no filename"))?
+            .ok_or_else(|| anyhow!("{}", tr("Database has no filename")))?
             .to_string_lossy();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -723,7 +756,7 @@ impl Vault {
         }
         let mut backup_file = options
             .open(&backup)
-            .context("Cannot create encrypted backup")?;
+            .context(tr("Cannot create encrypted backup"))?;
         backup_file.write_all(&original)?;
         backup_file.sync_all()?;
         self.last_backup = Some(backup);
@@ -734,11 +767,16 @@ impl Vault {
         temporary.as_file().sync_all()?;
         ensure!(
             digest(&read_bounded(&self.path)?) == self.snapshot,
-            "Database changed while saving; original preserved"
+            "{}",
+            tr("Database changed while saving; original preserved")
         );
-        temporary
-            .persist(&self.path)
-            .map_err(|e| anyhow!("Cannot atomically replace database: {}", e.error))?;
+        temporary.persist(&self.path).map_err(|e| {
+            anyhow!(
+                "{}",
+                tr("Cannot atomically replace database: {error}")
+                    .replace("{error}", &e.error.to_string())
+            )
+        })?;
         File::open(parent)?.sync_all()?;
         self.mark_saved(&encrypted);
         Ok(())

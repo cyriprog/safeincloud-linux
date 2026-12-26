@@ -1,49 +1,49 @@
-# Linux-Architektur
+# Linux architecture
 
-SafeInCloud Linux ist eine native Desktop-Anwendung in **Rust mit GTK4**.
-GTK4 stellt die Widgets und die Einbindung in den Linux-Desktop bereit; die
-Anwendung benötigt GTK4 ab Version 4.8. libadwaita ist keine Voraussetzung.
+[Deutsch](LINUX_STACK.de.md)
 
-## Ein gemeinsamer Anwendungskern
+SafeInCloud Linux is a native desktop application in **Rust with GTK4**.
+GTK4 provides the widgets and Linux desktop integration; the application
+requires GTK4 4.8 or later. libadwaita is not required.
 
-Tresorverarbeitung, lokale Speicherung und Google-Drive-Synchronisation gehören
-zur Rust-Anwendung. Die Oberfläche führt diese Funktionen in einem gemeinsamen
-Arbeitsablauf zusammen. Der reguläre Start benötigt weder Python noch Qt,
-WebView, Wine oder eine laufende Windows-Anwendung.
+## One shared application core
 
-Der Tresor bleibt im vorhandenen verschlüsselten SafeInCloud-Dateiformat.
-Die [Formatdokumentation](FORMAT.md) beschreibt die beobachtete Hülle und die
-Grenzen der Interoperabilität. Das Format stammt nicht aus diesem Projekt;
-die zugehörigen [Quellen und Lizenzen](../THIRD_PARTY_NOTICES.md) bleiben erhalten.
+Vault processing, local storage and Google Drive synchronization belong to the
+Rust application. The interface brings these functions together in one workflow.
+Normal startup requires neither Python nor Qt, a WebView, Wine or a running
+Windows application.
 
-Die lokal bezogene offizielle Windows-Datei ist eine separate
-Interoperabilitätsreferenz für die Google-Anmeldung. Sie ist kein Bestandteil
-der Linux-Oberfläche und wird nicht mitgeliefert. Der Hintergrund ist in
-[Google-/Windows-Protokollbeobachtungen](GOOGLE_WINDOWS.md) dokumentiert.
+The vault remains in the existing encrypted SafeInCloud file format. The
+[format documentation](FORMAT.md) describes the observed envelope and the
+limits of interoperability. This project did not create the format; its
+[sources and licenses](../THIRD_PARTY_NOTICES.md) remain available.
 
-## Daten und Lebensdauer
+The locally obtained official Windows file is a separate interoperability
+reference for Google sign-in. It is not part of the Linux interface and is not
+included. The background is documented in the
+[Google/Windows protocol observations](GOOGLE_WINDOWS.md).
 
-Entschlüsselte Daten werden nur für die geöffnete Sitzung benötigt. Maskierung,
-Zwischenablage, Sperren und die Behandlung ausstehender Änderungen müssen als
-zusammenhängender Ablauf betrachtet werden. Rust allein garantiert keine
-vollständige Entfernung aller Geheimnisse aus GUI, Betriebssystem,
-Zwischenablage oder Swap.
+## Data and lifetime
 
-Lokale Speicherung und Synchronisation verwenden verschlüsselte Tresordaten.
-Ein erfolgreicher lokaler Schreibvorgang und ein erfolgreicher Cloud-Upload sind
-unterschiedliche Zustände. Ein Konflikt darf keine fremde Änderung stillschweigend
-überschreiben. Das vorhandene CBC-Dateiformat bietet keine kryptografische
-Authentifizierung des gesamten Inhalts.
+Decrypted data is needed only for the open session. Masking, the clipboard,
+locking and handling pending changes must be considered as a single workflow.
+Rust alone does not guarantee complete removal of secrets from the GUI,
+operating system, clipboard or swap.
 
-## Entwicklung und Überprüfung
+Local storage and synchronization use encrypted vault data. A successful local
+write and a successful cloud upload are separate states. A conflict must not
+silently overwrite another person's changes. The existing CBC file format does
+not cryptographically authenticate the entire content.
 
-Cargo verwaltet den Build und die Rust-Abhängigkeiten. Der CI-Workflow installiert
-GTK4-Entwicklungsbibliotheken und prüft Formatierung, Clippy, Tests und einen
-Release-Build. Start, Einrichtung und die konkreten Prüfkommandos stehen in
-[Entwicklung und Betrieb](DEVELOPMENT.md).
+## Development and verification
 
-Tests mit synthetischen Tresoren und gemockten Netzwerkantworten belegen nur die
-jeweils geprüften Pfade. Sie ersetzen keinen Kompatibilitätsnachweis für jede
-Funktion des offiziellen Clients und keinen Live-Test eines Google-Kontos.
-Leistungsversprechen brauchen Messungen von Start, Entsperren, Listenaufbau und
-Synchronisation auf der Zielmaschine.
+Cargo manages the build and Rust dependencies. The CI workflow installs GTK4
+development libraries and checks formatting, Clippy, tests and a release build.
+See [Development and operation](DEVELOPMENT.md) for startup, setup and the
+specific check commands.
+
+Tests using synthetic vaults and mocked network responses prove only the paths
+tested. They do not replace evidence of compatibility for every feature of the
+official client or a live test with a Google account. Performance claims require
+measurements of startup, unlocking, list construction and synchronization on
+the target machine.

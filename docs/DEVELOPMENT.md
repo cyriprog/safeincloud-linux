@@ -1,54 +1,56 @@
-# Entwicklung und Betrieb
+# Development and operation
 
-Die Anwendung besteht aus Rust und GTK4. Python, Qt, Electron und eine WebView
-sind für den Start nicht erforderlich. Die bisherigen verschlüsselten lokalen
-Arbeitskopien und die separat gespeicherte Google-Anmeldung bleiben kompatibel.
+[Deutsch](DEVELOPMENT.de.md)
 
-## Voraussetzungen
+The application consists of Rust and GTK4. Python, Qt, Electron and a WebView
+are not required to run it. Existing encrypted local working copies and the
+separately stored Google sign-in remain compatible.
 
-- Rust ab **1.92**, Cargo, rustfmt und Clippy; `rust-toolchain.toml` nutzt stable.
-- GTK4 ab **4.8**, Fontconfig und die üblichen C-Buildwerkzeuge.
+## Requirements
+
+- Rust **1.92** or later, Cargo, rustfmt and Clippy; `rust-toolchain.toml` uses stable.
+- GTK4 **4.8** or later, Fontconfig, Gettext (`msgfmt`) and the usual C build tools.
 
 Fedora:
 
 ```sh
-sudo dnf install gcc pkgconf-pkg-config gtk4-devel fontconfig-devel
+sudo dnf install gcc pkgconf-pkg-config gtk4-devel fontconfig-devel gettext
 ```
 
-Ubuntu 24.04 / Debian mit GTK4 ab 4.8:
+Ubuntu 24.04 / Debian with GTK4 4.8 or later:
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev libfontconfig1-dev
+sudo apt install build-essential pkg-config libgtk-4-dev libfontconfig1-dev gettext
 ```
 
-Rust kann über [rustup](https://rustup.rs/) installiert werden.
+Rust can be installed using [rustup](https://rustup.rs/).
 
-### NixOS-Entwicklungsumgebung
+### NixOS development environment
 
-Das separate NixOS-Repository stellt die Shell `safeincloud` bereit. Mit
-`direnv` und `nix-direnv` wird er im Projektverzeichnis aktiviert:
+The separate NixOS repository provides the `safeincloud` shell. With `direnv`
+and `nix-direnv`, it is activated in the project directory:
 
 ```sh
 direnv allow
 ```
 
-Die versionierte `.envrc` erwartet das NixOS-Repository unter `~/nixos`. Liegt
-es woanders, `NIXOS_FLAKE_DIR` vor dem Aufruf von direnv auf dessen Verzeichnis
-setzen. Die Shell stellt Rust, GTK4, Fontconfig, rust-analyzer und Xvfb bereit;
-die Werkzeugversionen folgen dem Lockfile des NixOS-Repositorys. Rustup ist
-nicht erforderlich. Änderungen an `.envrc` müssen erneut erlaubt werden.
-Ohne direnv kann die Shell direkt aus diesem Projektverzeichnis gestartet werden:
+The versioned `.envrc` expects the NixOS repository at `~/nixos`. If it is
+elsewhere, set `NIXOS_FLAKE_DIR` to that directory before running direnv. The
+shell provides Rust, GTK4, Fontconfig, rust-analyzer and Xvfb; tool versions
+follow the NixOS repository's lockfile. Rustup is not required. Changes to
+`.envrc` must be allowed again. Without direnv, start the shell directly from
+this project directory:
 
 ```sh
 nix develop ~/nixos#safeincloud
 ```
 
-Für VS Code die Rust-Analyzer-Erweiterung separat installieren und den Editor
-aus der aktivierten Shell mit `code .` starten. Bei einer bereits laufenden
-VS-Code-Instanz kann stattdessen die direnv-Erweiterung nötig sein, damit die
-Erweiterungen die Umgebung erhalten.
+For VS Code, install the Rust Analyzer extension separately and launch the
+editor from the activated shell with `code .`. If VS Code is already running,
+the direnv extension may be needed instead so that extensions receive the
+environment.
 
-## Bauen und starten
+## Build and run
 
 ```sh
 git clone https://github.com/vassiljevnikita-sudo/safeincloud-linux.git
@@ -57,80 +59,97 @@ cargo build --locked --release
 cargo run --locked --release
 ```
 
-Eine lokale Datei öffnen:
+Open a local file:
 
 ```sh
-target/release/safeincloud-linux --vault /pfad/zu/SafeInCloud.db
+target/release/safeincloud-linux --vault /path/to/SafeInCloud.db
 ```
 
-`--demo` öffnet ausschließlich fiktive, temporäre Beispieldaten. In der Demo
-können Website-Icons die öffentlichen Beispiel-Websites kontaktieren; die
-automatisierte Prüfung `--smoke-test` arbeitet ohne diese Anfragen.
+`--demo` opens only fictional, temporary sample data. In the demo, website
+icons can contact the public example websites; the automated `--smoke-test`
+check runs without those requests.
 
 ```sh
 target/release/safeincloud-linux --demo
 ./scripts/install.sh
 ```
 
-Das Installationsskript schreibt standardmäßig nach `~/.local`. Ein anderes
-Ziel ist mit `PREFIX=/ziel ./scripts/install.sh` möglich. Das native Programm,
-der Menüeintrag, die eingebetteten Originalschriftarten und die Lizenzhinweise
-werden gemeinsam installiert. Der Buildpfad berücksichtigt `CARGO_TARGET_DIR`.
+By default, the installation script writes to `~/.local`. Set another target
+with `PREFIX=/target ./scripts/install.sh`. The native program, menu entry,
+embedded original fonts and license notices are installed together. The build
+path respects `CARGO_TARGET_DIR`.
 
-Auf Nikitas Laptop bleibt die Installation unter
-`/data-ssd/codex-artifacts/safeincloud-linux/installed/native/`; der bestehende
-App-Menüeintrag und `~/.local/bin/safeincloud-linux` zeigen auf das Rust-Programm.
-Die frühere Python-Installation bleibt lokal als Rückfallkopie erhalten.
+On Nikita's laptop, the installation remains under
+`/data-ssd/codex-artifacts/safeincloud-linux/installed/native/`; the existing
+app menu entry and `~/.local/bin/safeincloud-linux` point to the Rust program.
+The former Python installation remains locally as a fallback copy.
 
-## Vollständige Abläufe
+## Languages
 
-- **Entsperren:** bestehende verschlüsselte Arbeitskopie oder lokale `.db` wählen
-  und das Masterpasswort lokal eingeben.
-- **Bearbeiten:** Eintrag wählen, **Bearbeiten**, Doppelklick oder Strg+E;
-  **Speichern** aktualisiert den gleichen verschlüsselten Eintrag samt Backup.
-- **Generator:** Strg+G oder **Generieren** am Passwortfeld. Vier Modi,
-  einstellbare Länge und explizites Übernehmen. „Unvergesslich“ verwendet
-  standardmäßig sechs zufällige englische Wörter der EFF-Wortliste.
-- **Bewertung:** lokale zxcvbn-Musterschätzung. Angezeigte Knackzeiten verwenden
-  ein Modell mit 10.000 Versuchen pro Sekunde; Werte über 72 Zeichen werden
-  ausdrücklich nicht bewertet.
-- **Website-Icons:** direkt per HTTPS von der Website und ihren angegebenen
-  Bildhosts, ohne zentralen Favicon-Dienst. Gespeicherte URL-Zugangsdaten,
-  Pfade und Abfrageparameter werden nicht weitergegeben. SVG-only-Icons und
-  nicht erreichbare Websites behalten den Buchstaben als Platzhalter.
-- **Sperren:** Strg+L, **Sperren** oder fünf Minuten ohne Eingabe. Die Anwendung
-  ersetzt den gesamten Sitzungsprozess, auch laufende Netzwerkarbeit. Ausstehende
-  Änderungen werden ausschließlich als verschlüsselte Wiederherstellung über
-  einen anonymen Dateideskriptor übernommen und erfordern erneut das Passwort.
-- **Kopieren:** die eigene Zwischenablage wird nach 30 Sekunden oder beim Sperren
-  geleert; inzwischen von anderen Anwendungen kopierte Inhalte bleiben erhalten.
+The interface and application messages follow the system locale: French and
+German are available, with English as the fallback. Gettext respects the usual
+locale variables, including `LC_ALL`, `LC_MESSAGES`, `LANG` and `LANGUAGE`.
+Existing vault data is left unchanged; default field names for new entries use
+the current language.
+
+The `po/fr.po` and `po/de.po` catalogs contain translations. Cargo compiles
+them with `msgfmt` for development runs; `scripts/install.sh` compiles and
+installs them under `$PREFIX/share/locale`. Update both catalogs when adding
+user-visible messages, including plural forms and named placeholders. Check
+their syntax with `msgfmt --check`.
+
+## Complete workflows
+
+- **Unlock:** choose an existing encrypted working copy or local `.db` and
+  enter the master password locally.
+- **Edit:** select an entry, then choose **Edit**, double-click or press
+  Ctrl+E; **Save** updates the same encrypted entry and creates a backup.
+- **Generator:** press Ctrl+G or choose **Generate** beside a password field.
+  Four modes, adjustable length and explicit application. By default,
+  “Memorable” uses six random English words from the EFF word list.
+- **Assessment:** local zxcvbn pattern estimate. Displayed crack times use a
+  model of 10,000 attempts per second; values over 72 characters are explicitly
+  not assessed.
+- **Website icons:** fetched directly over HTTPS from the website and its
+  declared image hosts, without a central favicon service. Stored URL
+  credentials, paths and query parameters are not transmitted. SVG-only icons
+  and unreachable websites retain the letter placeholder.
+- **Lock:** Ctrl+L, **Lock**, or five minutes without input. The application
+  replaces the entire session process, including ongoing network work. Pending
+  changes are transferred only as encrypted recovery via an anonymous file
+  descriptor and require the password again.
+- **Copy:** the application's clipboard is cleared after 30 seconds or on
+  locking; content copied by other applications in the meantime is preserved.
 
 ## Google Drive
 
-Ohne Dateiparameter öffnet die App eine bekannte verschlüsselte Arbeitskopie
-auch offline. Nach dem Entsperren wird Drive im Hintergrund geprüft. Lokale
-Änderungen werden zuerst verschlüsselt gespeichert; ein Versionskonflikt führt
-zu einer sichtbaren Meldung und keinem erzwungenen Überschreiben.
+Without a file argument, the app opens a known encrypted working copy even
+offline. After unlocking, Drive is checked in the background. Local changes are
+encrypted and saved first; a version conflict results in a visible message and
+no forced overwrite.
 
-Für eine neue Anmeldung **Google Drive verbinden** wählen. Falls noch keine
-Originaldatei hinterlegt ist, die offizielle, lokal heruntergeladene
-`SafeInCloud.exe` auswählen. Die Anwendung liest ausschließlich die benötigte
-Client-Konfiguration, führt die Datei nicht aus und startet eine neue
-Browser-Anmeldung mit PKCE und geprüftem Loopback-Callback. Hintergründe stehen
-in [GOOGLE_WINDOWS.md](GOOGLE_WINDOWS.md). Proprietäre Zugangskonfigurationen
-werden nicht mit der Linux-App verteilt.
+For a new sign-in, choose **Connect Google Drive**. If the original file has
+not yet been configured, select the official, locally downloaded
+`SafeInCloud.exe`. The application reads only the required client configuration,
+does not execute the file, and starts a new browser sign-in with PKCE and a
+validated loopback callback. See [GOOGLE_WINDOWS.md](GOOGLE_WINDOWS.md) for
+background. Proprietary client configurations are not distributed with the
+Linux app.
 
-Die vorhandenen XDG-Pfade werden weiterverwendet:
+The existing XDG paths are retained:
 
-- Konfiguration: `$XDG_CONFIG_HOME/safeincloud-linux/`, sonst `~/.config/...`.
-- Token: `official-google-token.json`, private Berechtigungen 0600.
-- Originaldateipfad: `official-client.json`; Drive-Dateiidentität: `source.json`.
-- Verschlüsselte Arbeitskopien und Backups:
-  `$XDG_DATA_HOME/safeincloud-linux/vaults/`, sonst `~/.local/share/...`.
-- Icon-Cache: ausschließlich Sitzungs-RAM. Die lokal eingebetteten Schriftarten
-  dürfen als öffentliche Assets im XDG-Cache liegen.
+- Configuration: `$XDG_CONFIG_HOME/safeincloud-linux/`, or `~/.config/...`.
+- Token: `official-google-token.json`, private permissions 0600.
+- Original file path: `official-client.json`; Drive file identity: `source.json`.
+- Encrypted working copies and backups:
+  `$XDG_DATA_HOME/safeincloud-linux/vaults/`, or `~/.local/share/...`.
+- Icon cache: session RAM only. Locally embedded fonts may reside in the XDG
+  cache as public assets.
 
-## Prüfungen
+## Checks
+
+Locale tests require `fr_FR.UTF-8` to be installed; CI generates it explicitly.
+They use `LANGUAGE` to exercise all supported translations.
 
 ```sh
 cargo fmt --all -- --check
@@ -139,14 +158,14 @@ cargo test --locked --all-targets
 cargo run --locked --no-default-features --example session-boundary
 ```
 
-Die Kernbibliothek lässt sich ohne GTK-Entwicklungsbibliotheken prüfen:
+The core library can be checked without GTK development libraries:
 
 ```sh
 cargo test --locked --no-default-features --lib
 ```
 
-Für die native Oberfläche in einem separaten Testdisplay, zusätzlich `xvfb`
-beziehungsweise Fedoras `xorg-x11-server-Xvfb` installieren:
+For the native interface on a separate test display, also install `xvfb` or
+Fedora's `xorg-x11-server-Xvfb`:
 
 ```sh
 cargo build --locked
@@ -154,14 +173,13 @@ xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo G_DEBUG=fatal-criticals \
   target/debug/safeincloud-linux --smoke-test
 ```
 
-Die GTK-Prüfung bedient Editor und Generator mit fiktiven Daten und prüft
-Speichern, erneutes Öffnen, Kopieren und Sperren. Der separate Prozess-Test
-prüft das tatsächliche `exec`: alter Heap und alter Worker verschwinden,
-verschlüsselte ausstehende Änderungen benötigen erneut das Masterpasswort.
-Die Drive-Tests nutzen synthetische Antworten eines lokalen Testservers,
-keine echten Token oder Benutzerdateien.
+The GTK check operates the editor and generator with fictional data and checks
+saving, reopening, copying and locking. The separate process test checks the
+actual `exec`: the old heap and worker disappear, and encrypted pending changes
+require the master password again. Drive tests use synthetic responses from a
+local test server, not real tokens or user files.
 
-Die Rust-Portierung wurde nicht an der echten Drive-Datei schreibend getestet.
-Ein vollständiger Roundtrip aller möglichen XML-Features mit einer laufenden
-aktuellen Windows-Anwendung ist weiterhin nicht belegt; siehe
-[WRITING.md](WRITING.md) und [FORMAT.md](FORMAT.md).
+The Rust port has not been tested writing to a real Drive file. A complete
+round trip of all possible XML features with a running current Windows
+application is still not established; see [WRITING.md](WRITING.md) and
+[FORMAT.md](FORMAT.md).

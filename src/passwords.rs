@@ -1,4 +1,5 @@
 //! Local password generation and conservative, pattern-aware strength estimates.
+use crate::i18n::{ntr, tr};
 use anyhow::{bail, Result};
 use rand::{rngs::OsRng, RngCore};
 use std::{collections::HashSet, sync::OnceLock};
@@ -50,7 +51,7 @@ fn random_index(rng: &mut impl RngCore, upper: usize) -> Result<usize> {
     loop {
         let mut bytes = Zeroizing::new([0u8; 4]);
         rng.try_fill_bytes(&mut *bytes)
-            .map_err(|_| anyhow::anyhow!("Die sichere Zufallsquelle ist nicht verfügbar."))?;
+            .map_err(|_| anyhow::anyhow!("{}", tr("The secure random source is unavailable.")))?;
         let value = u32::from_ne_bytes(*bytes);
         if value < limit {
             return Ok((value % upper) as usize);
@@ -70,7 +71,7 @@ fn words() -> Result<&'static [&'static str]> {
     });
     words
         .as_deref()
-        .ok_or_else(|| anyhow::anyhow!("Die EFF-Wortliste ist unvollständig."))
+        .ok_or_else(|| anyhow::anyhow!("{}", tr("The EFF word list is incomplete.")))
 }
 
 /// The caller owns the returned secret and should clear it when no longer needed.
@@ -79,7 +80,7 @@ pub fn generate(options: &Options) -> Result<String> {
     let mut rng = OsRng;
     if options.mode == Mode::Memorable {
         if !(4..=10).contains(&options.length) {
-            bail!("Bitte zwischen 4 und 10 Wörter wählen.");
+            bail!("{}", tr("Please choose between 4 and 10 words."));
         }
         let words = words()?;
         let mut output = Zeroizing::new(String::new());
@@ -92,7 +93,7 @@ pub fn generate(options: &Options) -> Result<String> {
         return Ok(std::mem::take(&mut *output));
     }
     if !(4..=64).contains(&options.length) {
-        bail!("Die Länge muss zwischen 4 und 64 Zeichen liegen.");
+        bail!("{}", tr("Length must be between 4 and 64 characters."));
     }
     let groups: Vec<&[u8]> = match options.mode {
         Mode::Alphanumeric => vec![LOWER, UPPER, DIGITS],
@@ -109,7 +110,7 @@ pub fn generate(options: &Options) -> Result<String> {
         Mode::Memorable => unreachable!(),
     };
     if groups.is_empty() {
-        bail!("Bitte mindestens eine Zeichengruppe auswählen.");
+        bail!("{}", tr("Please select at least one character group."));
     }
     let exclude = options.exclude_ambiguous && options.mode != Mode::Digits;
     let pools: Vec<Vec<u8>> = groups
@@ -152,14 +153,14 @@ pub fn assess(value: &str, context: &[&str]) -> Strength {
     if value.is_empty() {
         return Strength {
             score: None,
-            label: "Noch kein Passwort".into(),
+            label: tr("No password yet"),
             estimate: String::new(),
         };
     }
     if value.chars().count() > 72 {
         return Strength {
             score: None,
-            label: "Keine Bewertung über 72 Zeichen".into(),
+            label: tr("No assessment over 72 characters"),
             estimate: String::new(),
         };
     }
@@ -175,34 +176,42 @@ pub fn assess(value: &str, context: &[&str]) -> Strength {
     let score = u8::from(result.score());
     // zxcvbn's slow offline hash scenario assumes 10,000 guesses per second.
     let seconds = result.guesses() as f64 / 10_000.0;
-    let label = ["Sehr schwach", "Schwach", "Mittel", "Stark", "Sehr stark"][score as usize];
+    let label = [
+        tr("Very weak"),
+        tr("Weak"),
+        tr("Fair"),
+        tr("Strong"),
+        tr("Very strong"),
+    ][score as usize]
+        .clone();
     Strength {
         score: Some(score),
-        label: label.into(),
-        estimate: format!("Geschätzte Knackzeit: {}", duration(seconds)),
+        label,
+        estimate: tr("Estimated crack time: {duration}").replace("{duration}", &duration(seconds)),
     }
 }
 
 fn duration(seconds: f64) -> String {
     if seconds < 1.0 {
-        return "unter einer Sekunde".into();
+        return tr("less than one second");
     }
-    for (unit, span) in [
-        ("Jahre", 31_557_600.0),
-        ("Tage", 86_400.0),
-        ("Stunden", 3_600.0),
-        ("Minuten", 60.0),
+    for (singular, plural, span) in [
+        ("{count} year", "{count} years", 31_557_600.0),
+        ("{count} day", "{count} days", 86_400.0),
+        ("{count} hour", "{count} hours", 3_600.0),
+        ("{count} minute", "{count} minutes", 60.0),
     ] {
         if seconds >= span {
             let count = (seconds / span).floor() as u64;
-            return if unit == "Jahre" && count >= 100 {
-                "Jahrhunderte".into()
+            return if span == 31_557_600.0 && count >= 100 {
+                tr("centuries")
             } else {
-                format!("{} {}", count, unit)
+                ntr(singular, plural, count).replace("{count}", &count.to_string())
             };
         }
     }
-    format!("{} Sekunden", seconds.floor() as u64)
+    let count = seconds.floor() as u64;
+    ntr("{count} second", "{count} seconds", count).replace("{count}", &count.to_string())
 }
 
 #[cfg(test)]

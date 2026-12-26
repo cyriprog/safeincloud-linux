@@ -1,7 +1,10 @@
 mod ui;
 
 use anyhow::{bail, Result};
-use safeincloud_linux::{passwords, session, vault};
+use safeincloud_linux::{
+    i18n::{self, tr},
+    passwords, session, vault,
+};
 use std::path::PathBuf;
 
 #[derive(Default)]
@@ -22,7 +25,7 @@ fn arguments() -> Result<Arguments> {
             Some("--vault") => {
                 result.path = Some(
                     args.next()
-                        .ok_or_else(|| anyhow::anyhow!("Datenbankpfad fehlt."))?
+                        .ok_or_else(|| anyhow::anyhow!("{}", tr("Database path is missing.")))?
                         .into(),
                 )
             }
@@ -30,7 +33,7 @@ fn arguments() -> Result<Arguments> {
                 let fd = args
                     .next()
                     .and_then(|v| v.to_str().and_then(|s| s.parse().ok()))
-                    .ok_or_else(|| anyhow::anyhow!("Wiederherstellungskanal fehlt."))?;
+                    .ok_or_else(|| anyhow::anyhow!("{}", tr("Recovery channel is missing.")))?;
                 result.recovery = Some(session::read_recovery(fd)?);
             }
             Some("--notice") => {
@@ -44,7 +47,7 @@ fn arguments() -> Result<Arguments> {
             Some("--screenshot") => {
                 result.screenshot = Some(
                     args.next()
-                        .ok_or_else(|| anyhow::anyhow!("Bildpfad fehlt."))?
+                        .ok_or_else(|| anyhow::anyhow!("{}", tr("Image path is missing.")))?
                         .into(),
                 )
             }
@@ -57,21 +60,22 @@ fn arguments() -> Result<Arguments> {
                 std::process::exit(0);
             }
             Some("--help") | Some("-h") => {
-                println!("SafeInCloud Linux\n\n  safeincloud-linux [--vault DATEI]\n  safeincloud-linux --demo\n  safeincloud-linux --smoke-test\n\nStrg+F Suchen · Strg+N Neu · Strg+E Bearbeiten · Strg+G Generator · Strg+L Sperren");
+                println!("{}", tr("SafeInCloud Linux\n\n  safeincloud-linux [--vault FILE]\n  safeincloud-linux --demo\n  safeincloud-linux --smoke-test\n\nCtrl+F Search · Ctrl+N New · Ctrl+E Edit · Ctrl+G Generator · Ctrl+L Lock"));
                 std::process::exit(0);
             }
-            Some(value) if value.starts_with('-') => bail!("Unbekannte Option. Siehe --help."),
+            Some(value) if value.starts_with('-') => bail!("{}", tr("Unknown option. See --help.")),
             _ if result.path.is_none() => result.path = Some(arg.into()),
-            _ => bail!("Bitte nur eine Datenbank auswählen."),
+            _ => bail!("{}", tr("Please select only one database.")),
         }
     }
     if result.demo && (result.path.is_some() || result.recovery.is_some()) {
-        bail!("Die Demo verwendet ausschließlich fiktive Daten.");
+        bail!("{}", tr("The demo uses fictional data only."));
     }
     Ok(result)
 }
 
 fn main() -> Result<()> {
+    i18n::init()?;
     session::prevent_core_dumps();
     let args = arguments()?;
     ui::run(args);

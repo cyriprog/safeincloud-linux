@@ -9,12 +9,17 @@ if [[ ! -x "$binary" ]]; then
 fi
 install -d "$prefix/bin" "$prefix/share/applications" \
   "$prefix/share/icons/hicolor/scalable/apps" "$prefix/share/safeincloud-linux"
+for language in de fr; do
+  locale_dir="$prefix/share/locale/$language/LC_MESSAGES"
+  install -d "$locale_dir"
+  msgfmt --check -o "$locale_dir/safeincloud-linux.mo" "po/$language.po"
+done
 temporary="$(mktemp "$prefix/bin/.safeincloud-linux.XXXXXX")"
 trap 'if [[ -f "$temporary" ]]; then unlink "$temporary"; fi' EXIT
 install -m 755 "$binary" "$temporary"
 mv -f "$temporary" "$prefix/bin/safeincloud-linux"
 install -m 644 assets/icon.svg "$prefix/share/icons/hicolor/scalable/apps/safeincloud-linux.svg"
-install -m 644 LICENSE THIRD_PARTY_LICENSE THIRD_PARTY_NOTICES.md README.md Cargo.toml Cargo.lock \
+install -m 644 LICENSE THIRD_PARTY_LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.de.md README.md README.de.md AGENTS.md AGENTS.de.md Cargo.toml Cargo.lock \
   "$prefix/share/safeincloud-linux/"
 cp -R assets "$prefix/share/safeincloud-linux/"
 cp -R docs "$prefix/share/safeincloud-linux/"
@@ -24,7 +29,9 @@ cat > "$prefix/share/applications/io.github.vassiljevnikita.SafeInCloudLinux.des
 [Desktop Entry]
 Type=Application
 Name=SafeInCloud Linux
-Comment=Nativer Passwortmanager mit Rust und GTK4
+Comment=Native password manager built with Rust and GTK4
+Comment[de]=Nativer Passwortmanager mit Rust und GTK4
+Comment[fr]=Gestionnaire de mots de passe natif en Rust et GTK4
 Exec="$prefix/bin/safeincloud-linux" %f
 Icon=$prefix/share/icons/hicolor/scalable/apps/safeincloud-linux.svg
 Terminal=false
@@ -35,4 +42,6 @@ EOF
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$prefix/share/applications" || true
 fi
-printf 'Installiert: %s\n' "$prefix/bin/safeincloud-linux"
+export TEXTDOMAIN=safeincloud-linux
+export TEXTDOMAINDIR="$prefix/share/locale"
+printf '%s %s\n' "$(gettext 'Installed:')" "$prefix/bin/safeincloud-linux"

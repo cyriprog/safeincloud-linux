@@ -1,5 +1,6 @@
 //! Asynchronous, session-guarded native credential dialogs.
 use crate::{
+    i18n::tr,
     passwords::{self, Mode, Options},
     vault::{Card, Field},
 };
@@ -101,11 +102,12 @@ fn update_strength(widget: &gtk::Box, value: &str, context: &[&str]) {
         }
     }
     let tooltip = if result.estimate.is_empty() {
-        "Lokale Bewertung mit zxcvbn. Modell: 10.000 Versuche pro Sekunde; keine Garantie.".into()
+        tr("Local zxcvbn assessment. Model: 10,000 attempts per second; no guarantee.")
     } else {
         format!(
-            "{}\nLokale Schätzung mit zxcvbn bei 10.000 Versuchen pro Sekunde; keine Garantie.",
-            result.estimate
+            "{}\n{}",
+            result.estimate,
+            tr("Local zxcvbn estimate at 10,000 attempts per second; no guarantee.")
         )
     };
     widget.set_tooltip_text(Some(&tooltip));
@@ -136,9 +138,9 @@ pub fn editor(
     let existing = card.is_some();
     let window = gtk::Window::builder()
         .title(if existing {
-            "Eintrag bearbeiten"
+            tr("Edit entry")
         } else {
-            "Neuer Eintrag"
+            tr("New entry")
         })
         .transient_for(parent)
         .modal(true)
@@ -153,18 +155,18 @@ pub fn editor(
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 16);
     margins(&body, 24);
-    let heading = gtk::Label::new(Some(if existing {
-        "Eintrag bearbeiten"
+    let heading = gtk::Label::new(Some(&if existing {
+        tr("Edit entry")
     } else {
-        "Neuer Eintrag"
+        tr("New entry")
     }));
     heading.set_xalign(0.0);
     heading.add_css_class("heading");
     body.append(&heading);
-    body.append(&caption("Titel"));
+    body.append(&caption(&tr("Title")));
     let title = gtk::Entry::new();
     title.set_widget_name("editor-title");
-    title.set_placeholder_text(Some("Zum Beispiel: E-Mail oder Bank"));
+    title.set_placeholder_text(Some(&tr("For example: email or bank")));
     body.append(&title);
     let (mut initial_title, initial_fields, mut initial_notes) = match card {
         Some(card) => (card.title, card.fields, card.notes),
@@ -172,17 +174,17 @@ pub fn editor(
             String::new(),
             vec![
                 Field {
-                    name: "Login".into(),
+                    name: tr("Login"),
                     kind: "login".into(),
                     value: String::new(),
                 },
                 Field {
-                    name: "Passwort".into(),
+                    name: tr("Password"),
                     kind: "password".into(),
                     value: String::new(),
                 },
                 Field {
-                    name: "Website".into(),
+                    name: tr("Website"),
                     kind: "website".into(),
                     value: String::new(),
                 },
@@ -209,23 +211,23 @@ pub fn editor(
             input.set_visibility(false);
             input.set_input_purpose(gtk::InputPurpose::Password);
             route_secret_clipboard(&input, guard.clone(), on_copy.clone());
-            let reveal = gtk::ToggleButton::with_label("Anzeigen");
-            reveal.set_tooltip_text(Some("Passwort anzeigen oder verbergen"));
+            let reveal = gtk::ToggleButton::with_label(&tr("Show"));
+            reveal.set_tooltip_text(Some(&tr("Show or hide password")));
             let input_weak = input.downgrade();
             let reveal_guard = guard.clone();
             reveal.connect_toggled(move |button| {
                 if let Some(input) = input_weak.upgrade() {
                     input.set_visibility(reveal_guard() && button.is_active());
-                    button.set_label(if input.property::<bool>("visibility") {
-                        "Verbergen"
+                    button.set_label(&if input.property::<bool>("visibility") {
+                        tr("Hide")
                     } else {
-                        "Anzeigen"
+                        tr("Show")
                     });
                 }
             });
             row.append(&reveal);
-            let generate = gtk::Button::with_label("Generieren");
-            generate.set_tooltip_text(Some("Passwortgenerator öffnen"));
+            let generate = gtk::Button::with_label(&tr("Generate"));
+            generate.set_tooltip_text(Some(&tr("Open password generator")));
             let input_weak = input.downgrade();
             let window_weak = window.downgrade();
             let guard = guard.clone();
@@ -305,7 +307,7 @@ pub fn editor(
         input.connect_changed(move |_| refresh());
     }
     refresh();
-    body.append(&caption("Notizen"));
+    body.append(&caption(&tr("Notes")));
     let notes = gtk::TextView::new();
     notes.set_widget_name("editor-notes");
     notes.set_wrap_mode(gtk::WrapMode::WordChar);
@@ -331,8 +333,8 @@ pub fn editor(
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     margins(&actions, 16);
     actions.set_halign(gtk::Align::End);
-    let cancel = gtk::Button::with_label("Abbrechen");
-    let save = gtk::Button::with_label("Speichern");
+    let cancel = gtk::Button::with_label(&tr("Cancel"));
+    let save = gtk::Button::with_label(&tr("Save"));
     save.set_widget_name("editor-save");
     save.add_css_class("suggested-action");
     save.set_sensitive(!title.text().trim().is_empty());
@@ -413,7 +415,7 @@ pub fn generator(
     on_apply: Option<Rc<dyn Fn(String)>>,
 ) -> gtk::Window {
     let window = gtk::Window::builder()
-        .title("Passwortgenerator")
+        .title(tr("Password generator"))
         .transient_for(parent)
         .modal(true)
         .destroy_with_parent(true)
@@ -426,21 +428,21 @@ pub fn generator(
     window.set_widget_name("generator-window");
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     margins(&body, 24);
-    let heading = gtk::Label::new(Some("Passwortgenerator"));
+    let heading = gtk::Label::new(Some(&tr("Password generator")));
     heading.set_xalign(0.0);
     heading.add_css_class("heading");
     body.append(&heading);
-    body.append(&caption("Passwort-Typ"));
+    body.append(&caption(&tr("Password type")));
     let mode = gtk::DropDown::from_strings(&[
-        "Unvergesslich",
-        "Buchstaben und Zahlen",
-        "Zufällig",
-        "Nur Zahlen",
+        &tr("Memorable"),
+        &tr("Letters and numbers"),
+        &tr("Random"),
+        &tr("Numbers only"),
     ]);
     mode.set_widget_name("generator-mode");
     mode.set_selected(2);
     body.append(&mode);
-    let length_title = caption("Länge");
+    let length_title = caption(&tr("Length"));
     body.append(&length_title);
     let length = gtk::Adjustment::new(20.0, 4.0, 64.0, 1.0, 4.0, 0.0);
     let lengths = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -454,10 +456,10 @@ pub fn generator(
     lengths.append(&spin);
     body.append(&lengths);
     let classes = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let lower = gtk::CheckButton::with_label("Kleinbuchstaben (a–z)");
-    let upper = gtk::CheckButton::with_label("Großbuchstaben (A–Z)");
-    let digits = gtk::CheckButton::with_label("Zahlen (0–9)");
-    let symbols = gtk::CheckButton::with_label("Sonderzeichen (!@#…)");
+    let lower = gtk::CheckButton::with_label(&tr("Lowercase letters (a–z)"));
+    let upper = gtk::CheckButton::with_label(&tr("Uppercase letters (A–Z)"));
+    let digits = gtk::CheckButton::with_label(&tr("Numbers (0–9)"));
+    let symbols = gtk::CheckButton::with_label(&tr("Symbols (!@#…)"));
     for (index, button) in [&lower, &upper, &digits, &symbols].into_iter().enumerate() {
         button.set_active(true);
         button.set_widget_name(&format!("generator-class-{index}"));
@@ -465,7 +467,7 @@ pub fn generator(
     }
     body.append(&classes);
     let ambiguous =
-        gtk::CheckButton::with_label("Ähnliche Zeichen ausschließen (I, l, 1, O, 0, o, |)");
+        gtk::CheckButton::with_label(&tr("Exclude similar characters (I, l, 1, O, 0, o, |)"));
     ambiguous.set_active(true);
     ambiguous.set_widget_name("generator-exclude-ambiguous");
     body.append(&ambiguous);
@@ -474,9 +476,9 @@ pub fn generator(
     output.set_editable(false);
     output.add_css_class("secret");
     route_secret_clipboard(&output, guard.clone(), on_copy.clone());
-    output.set_tooltip_text(Some(
-        "Lokal mit der sicheren Zufallsquelle des Betriebssystems erzeugt",
-    ));
+    output.set_tooltip_text(Some(&tr(
+        "Generated locally using the operating system's secure random source",
+    )));
     body.append(&output);
     let strength = strength_widget("", &[]);
     body.append(&strength);
@@ -487,16 +489,16 @@ pub fn generator(
     error.set_visible(false);
     body.append(&error);
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let regenerate = gtk::Button::with_label("Neu generieren");
+    let regenerate = gtk::Button::with_label(&tr("Generate again"));
     regenerate.set_widget_name("generator-regenerate");
-    let copy = gtk::Button::with_label("Kopieren");
+    let copy = gtk::Button::with_label(&tr("Copy"));
     copy.set_widget_name("generator-copy");
-    let close = gtk::Button::with_label(if on_apply.is_some() {
-        "Abbrechen"
+    let close = gtk::Button::with_label(&if on_apply.is_some() {
+        tr("Cancel")
     } else {
-        "Schließen"
+        tr("Close")
     });
-    let apply = gtk::Button::with_label("Übernehmen");
+    let apply = gtk::Button::with_label(&tr("Apply"));
     apply.set_widget_name("generator-apply");
     apply.add_css_class("suggested-action");
     actions.append(&regenerate);
@@ -608,10 +610,10 @@ pub fn generator(
             ambiguous.set_sensitive(mode.selected() == 1 || mode.selected() == 2);
         }
         if let Some(title) = weak_title.upgrade() {
-            title.set_text(if memorable {
-                "Anzahl der Wörter"
+            title.set_text(&if memorable {
+                tr("Number of words")
             } else {
-                "Länge"
+                tr("Length")
             });
         }
         if let Some(length) = weak_length.upgrade() {

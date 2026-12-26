@@ -1,5 +1,6 @@
 //! Read only the OAuth client initialization in a user-supplied managed assembly.
 //! The executable is parsed as data and is never executed.
+use crate::i18n::tr;
 use anyhow::{bail, Result};
 use dotnetdll::{
     prelude::*,
@@ -19,7 +20,10 @@ pub struct ClientSecrets {
 
 pub fn extract_client(path: &Path) -> Result<ClientSecrets> {
     extract(path).map_err(|_| {
-        anyhow::anyhow!("Original desktop client configuration unavailable or unsupported.")
+        anyhow::anyhow!(
+            "{}",
+            tr("Original desktop client configuration unavailable or unsupported.")
+        )
     })
 }
 

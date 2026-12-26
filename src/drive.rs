@@ -1,5 +1,8 @@
 //! Private app-folder discovery and conservative whole-ciphertext Drive sync.
-use crate::oauth::{atomic_private, private_dir, read_private, xdg_dir, OAuth};
+use crate::{
+    i18n::tr,
+    oauth::{atomic_private, private_dir, read_private, xdg_dir, OAuth},
+};
 use anyhow::{anyhow, bail, Result};
 use md5::Md5;
 use reqwest::{
@@ -79,7 +82,7 @@ impl Drive {
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(60))
             .build()
-            .map_err(|_| anyhow!(DRIVE_ERROR))?;
+            .map_err(|_| anyhow!("{}", tr(DRIVE_ERROR)))?;
         Ok(Self {
             oauth,
             client,
@@ -101,23 +104,23 @@ impl Drive {
         self.oauth.set_client_executable(path)
     }
     fn checked_response(response: reqwest::Result<Response>, limit: usize) -> Result<Vec<u8>> {
-        let response = response.map_err(|_| anyhow!(DRIVE_ERROR))?;
+        let response = response.map_err(|_| anyhow!("{}", tr(DRIVE_ERROR)))?;
         match response.status() {
-            StatusCode::PRECONDITION_FAILED => bail!(CONFLICT),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => bail!("Google authorization for the private Safe app folder is required. Please reconnect."),
-            status if !status.is_success() => bail!("Google Drive rejected the operation. Local changes remain saved."),
+            StatusCode::PRECONDITION_FAILED => bail!("{}", tr(CONFLICT)),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => bail!("{}", tr("Google authorization for the private Safe app folder is required. Please reconnect.")),
+            status if !status.is_success() => bail!("{}", tr("Google Drive rejected the operation. Local changes remain saved.")),
             _ => {},
         }
         if response.content_length().is_some_and(|n| n > limit as u64) {
-            bail!("Google Drive file or response is too large.");
+            bail!("{}", tr("Google Drive file or response is too large."));
         }
         let mut bytes = Vec::new();
         response
             .take(limit as u64 + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| anyhow!(DRIVE_ERROR))?;
+            .map_err(|_| anyhow!("{}", tr(DRIVE_ERROR)))?;
         if bytes.len() > limit {
-            bail!("Google Drive file or response is too large.");
+            bail!("{}", tr("Google Drive file or response is too large."));
         }
         Ok(bytes)
     }
@@ -157,11 +160,11 @@ impl Drive {
             }
             let raw = self.get(&format!("{}/v3/files", self.api), &params, MAX_JSON, None)?;
             let response: serde_json::Value = serde_json::from_slice(&raw)
-                .map_err(|_| anyhow!("Could not read the Google Drive file list."))?;
+                .map_err(|_| anyhow!("{}", tr("Could not read the Google Drive file list.")))?;
             let rows = response
                 .get("files")
                 .and_then(|v| v.as_array())
-                .ok_or_else(|| anyhow!("Could not read the Google Drive file list."))?;
+                .ok_or_else(|| anyhow!("{}", tr("Could not read the Google Drive file list.")))?;
             for row in rows {
                 let Some(id) = row
                     .get("id")
@@ -209,7 +212,10 @@ impl Drive {
                 || pages.len() > 1000
                 || results.len() > 100_000
             {
-                bail!("Google Drive returned an invalid or excessive file list.");
+                bail!(
+                    "{}",
+                    tr("Google Drive returned an invalid or excessive file list.")
+                );
             }
         }
         results.sort_by_key(|candidate| candidate.name.to_lowercase());
@@ -262,11 +268,11 @@ impl Drive {
                 128 * 1024,
             )?)?;
             if !valid_id(&source.id) {
-                bail!("Invalid cached identity.");
+                bail!("{}", tr("Invalid cached identity."));
             }
             let path = self.stable_path(&source.id);
-            let state =
-                read_state(&path, &source.id)?.ok_or_else(|| anyhow!("Missing cache baseline."))?;
+            let state = read_state(&path, &source.id)?
+                .ok_or_else(|| anyhow!("{}", tr("Missing cache baseline.")))?;
             check_encrypted(&read_private(&path, MAX_FILE)?)?;
             self.restore_session(
                 path,
@@ -288,7 +294,7 @@ impl Drive {
     }
     pub fn restore_session(&self, path: PathBuf, state: DriveSessionState) -> Result<DriveSession> {
         if !valid_id(&state.candidate.id) || path != self.stable_path(&state.candidate.id) {
-            bail!("Invalid Drive session identity.");
+            bail!("{}", tr("Invalid Drive session identity."));
         }
         let base_digest = decode_digest(&state.base_digest)?;
         if state
@@ -296,7 +302,7 @@ impl Drive {
             .as_deref()
             .is_some_and(|etag| require_etag(etag).is_err())
         {
-            bail!("Invalid cached Drive version.");
+            bail!("{}", tr("Invalid cached Drive version."));
         }
         Ok(DriveSession {
             drive: self.clone(),
@@ -317,31 +323,44 @@ impl Drive {
             1024 * 1024,
             None,
         )?;
-        let value: serde_json::Value =
-            serde_json::from_slice(&raw).map_err(|_| anyhow!("Invalid Google Drive metadata."))?;
+        let value: serde_json::Value = serde_json::from_slice(&raw)
+            .map_err(|_| anyhow!("{}", tr("Invalid Google Drive metadata.")))?;
         if value.get("id").and_then(|v| v.as_str()) != Some(id) {
-            bail!("Google Drive returned a different file identity.");
+            bail!("{}", tr("Google Drive returned a different file identity."));
         }
         let size = value
             .get("fileSize")
             .and_then(json_u64)
-            .ok_or_else(|| anyhow!("Google Drive did not provide a safe file size."))?;
+            .ok_or_else(|| anyhow!("{}", tr("Google Drive did not provide a safe file size.")))?;
         if size > MAX_FILE as u64 || size < 2 {
-            bail!("Google Drive database size is unsupported.");
+            bail!("{}", tr("Google Drive database size is unsupported."));
         }
         let etag = value
             .get("etag")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Google Drive did not provide a safe file version."))?
+            .ok_or_else(|| {
+                anyhow!(
+                    "{}",
+                    tr("Google Drive did not provide a safe file version.")
+                )
+            })?
             .to_owned();
         require_etag(&etag)?;
         let checksum = value
             .get("md5Checksum")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Google Drive did not provide a ciphertext checksum."))?
+            .ok_or_else(|| {
+                anyhow!(
+                    "{}",
+                    tr("Google Drive did not provide a ciphertext checksum.")
+                )
+            })?
             .to_lowercase();
         if checksum.len() != 32 || !checksum.bytes().all(|b| b.is_ascii_hexdigit()) {
-            bail!("Google Drive returned an invalid ciphertext checksum.");
+            bail!(
+                "{}",
+                tr("Google Drive returned an invalid ciphertext checksum.")
+            );
         }
         Ok(Metadata { etag, checksum })
     }
@@ -358,7 +377,10 @@ impl Drive {
         check_encrypted(&data)?;
         let after = self.metadata(&candidate.id)?;
         if before.etag != after.etag || md5(&data) != after.checksum {
-            bail!("The Drive file changed during download. Please try again.");
+            bail!(
+                "{}",
+                tr("The Drive file changed during download. Please try again.")
+            );
         }
         Ok((data, after))
     }
@@ -372,7 +394,8 @@ impl Drive {
             Ok(data) => Some(data),
             Err(_) if !path.try_exists()? => None,
             Err(_) => bail!(
-                "The existing encrypted cache is unreadable or unsafe. It was not overwritten."
+                "{}",
+                tr("The existing encrypted cache is unreadable or unsafe. It was not overwritten.")
             ),
         };
         if let Some(local) = local.as_ref() {
@@ -383,7 +406,7 @@ impl Drive {
                     self.remember(&candidate)?;
                     return self.restore_session(path, DriveSessionState { candidate, etag: previous.etag.clone(), base_digest: previous.base_digest.clone() });
                 },
-                None if local != &data => bail!("A local encrypted copy without a valid sync baseline exists. It was not overwritten."),
+                None if local != &data => bail!("{}", tr("A local encrypted copy without a valid sync baseline exists. It was not overwritten.")),
                 _ => {},
             }
         }
@@ -449,7 +472,7 @@ impl DriveSession {
         // Save first: any network error, denied write or concurrent remote edit leaves ciphertext recoverable.
         vault.save()?;
         let local = read_private(&self.path, MAX_FILE)
-            .map_err(|_| anyhow!("Could not read the local encrypted database."))?;
+            .map_err(|_| anyhow!("{}", tr("Could not read the local encrypted database.")))?;
         check_encrypted(&local)?;
         let latest = self.drive.metadata(&self.candidate.id)?;
         if Some(latest.etag.as_str()) != self.etag.as_deref() {
@@ -461,12 +484,12 @@ impl DriveSession {
                 return Ok("Drive version confirmed. Encrypted copies agree.".into());
             }
             if digest(&local) != self.base_digest {
-                bail!(CONFLICT);
+                bail!("{}", tr(CONFLICT));
             }
             let (fresh, metadata) = self.drive.download(&self.candidate)?;
             vault.validate_encrypted(&fresh)?;
             if digest(&read_private(&self.path, MAX_FILE)?) != digest(&local) {
-                bail!("The local encrypted database changed during synchronization. It was not overwritten.");
+                bail!("{}", tr("The local encrypted database changed during synchronization. It was not overwritten."));
             }
             replace_encrypted(&self.path, &fresh)?;
             vault.replace_from_encrypted(&fresh)?;
@@ -484,7 +507,7 @@ impl DriveSession {
         let etag = self
             .etag
             .as_deref()
-            .ok_or_else(|| anyhow!("Cloud saving requires a safe Drive file version."))?;
+            .ok_or_else(|| anyhow!("{}", tr("Cloud saving requires a safe Drive file version.")))?;
         require_etag(etag)?;
         // Persist a separate recovery copy before the conditional network mutation.
         let mut pending = tempfile::Builder::new()
@@ -493,23 +516,26 @@ impl DriveSession {
             .tempfile_in(
                 self.path
                     .parent()
-                    .ok_or_else(|| anyhow!("Invalid cache directory."))?,
+                    .ok_or_else(|| anyhow!("{}", tr("Invalid cache directory.")))?,
             )?;
         pending.write_all(&local)?;
         pending.as_file().sync_all()?;
-        let (_file, recovery_path) = pending
-            .keep()
-            .map_err(|_| anyhow!("Could not preserve encrypted upload recovery copy."))?;
+        let (_file, recovery_path) = pending.keep().map_err(|_| {
+            anyhow!(
+                "{}",
+                tr("Could not preserve encrypted upload recovery copy.")
+            )
+        })?;
         self.drive.upload(&self.candidate.id, etag, &local)?;
         let confirmed = self.drive.metadata(&self.candidate.id)?;
         if confirmed.checksum != md5(&local) {
-            bail!("The uploaded Drive version could not be confirmed. The encrypted recovery copy remains saved.");
+            bail!("{}", tr("The uploaded Drive version could not be confirmed. The encrypted recovery copy remains saved."));
         }
         self.etag = Some(confirmed.etag);
         self.base_digest = digest(&local);
         self.persist()?;
         fs::remove_file(recovery_path)?;
-        Ok("Encrypted database synchronized with Google Drive.".into())
+        Ok(tr("Encrypted database synchronized with Google Drive."))
     }
 }
 
@@ -522,7 +548,7 @@ fn valid_id(id: &str) -> bool {
 }
 fn require_id(id: &str) -> Result<()> {
     if !valid_id(id) {
-        bail!("Invalid Google Drive file ID.");
+        bail!("{}", tr("Invalid Google Drive file ID."));
     }
     Ok(())
 }
@@ -535,13 +561,16 @@ fn require_etag(etag: &str) -> Result<()> {
             .bytes()
             .any(|b| b < 0x21 || b == 0x22 || b == 0x7f)
     {
-        bail!("Cloud saving requires a strong Drive file version.");
+        bail!(
+            "{}",
+            tr("Cloud saving requires a strong Drive file version.")
+        );
     }
     Ok(())
 }
 fn check_encrypted(data: &[u8]) -> Result<()> {
     if data.len() > MAX_FILE || !data.starts_with(&[5, 5]) {
-        bail!("Not a supported encrypted SafeInCloud database.");
+        bail!("{}", tr("Not a supported encrypted SafeInCloud database."));
     }
     Ok(())
 }
@@ -557,11 +586,11 @@ fn decode_digest(value: &str) -> Result<[u8; 32]> {
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     {
-        bail!("Invalid local sync baseline.");
+        bail!("{}", tr("Invalid local sync baseline."));
     }
     hex::decode(value)?
         .try_into()
-        .map_err(|_| anyhow!("Invalid local sync baseline."))
+        .map_err(|_| anyhow!("{}", tr("Invalid local sync baseline.")))
 }
 fn json_u64(value: &serde_json::Value) -> Option<u64> {
     value
@@ -576,7 +605,7 @@ fn read_state(path: &Path, id: &str) -> Result<Option<SyncState>> {
     let parsed = (|| -> Result<SyncState> {
         let value: SyncState = serde_json::from_slice(&read_private(&state, 128 * 1024)?)?;
         if value.id != id {
-            bail!("Mismatched cached identity.");
+            bail!("{}", tr("Mismatched cached identity."));
         }
         decode_digest(&value.base_digest)?;
         if value
@@ -584,7 +613,7 @@ fn read_state(path: &Path, id: &str) -> Result<Option<SyncState>> {
             .as_deref()
             .is_some_and(|tag| require_etag(tag).is_err())
         {
-            bail!("Invalid cached version.");
+            bail!("{}", tr("Invalid cached version."));
         }
         Ok(value)
     })();
@@ -595,7 +624,7 @@ fn replace_encrypted(path: &Path, bytes: &[u8]) -> Result<()> {
     let old = read_private(path, MAX_FILE)?;
     let parent = path
         .parent()
-        .ok_or_else(|| anyhow!("Invalid encrypted cache path."))?;
+        .ok_or_else(|| anyhow!("{}", tr("Invalid encrypted cache path.")))?;
     let mut backup = tempfile::Builder::new()
         .prefix("vault-backup-")
         .suffix(".db")
@@ -604,7 +633,7 @@ fn replace_encrypted(path: &Path, bytes: &[u8]) -> Result<()> {
     backup.as_file().sync_all()?;
     backup
         .keep()
-        .map_err(|_| anyhow!("Could not retain the encrypted backup."))?;
+        .map_err(|_| anyhow!("{}", tr("Could not retain the encrypted backup.")))?;
     atomic_private(path, bytes)
 }
 

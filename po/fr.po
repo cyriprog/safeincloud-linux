@@ -1,0 +1,701 @@
+msgid ""
+msgstr "Project-Id-Version: safeincloud-linux 1.0\nPO-Revision-Date: 2026-12-23 19:00+0100\nLast-Translator: SafeInCloud Linux contributors\nLanguage-Team: French\nLanguage: fr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Installed:"
+msgstr "Installé :"
+
+msgid "Original desktop client configuration unavailable or unsupported."
+msgstr "La configuration du client officiel est indisponible ou non prise en charge."
+
+msgid "Database path is missing."
+msgstr "Le chemin de la base de données est manquant."
+
+msgid "Recovery channel is missing."
+msgstr "Le canal de récupération est manquant."
+
+msgid "Image path is missing."
+msgstr "Le chemin de l’image est manquant."
+
+msgid "SafeInCloud Linux\n\n  safeincloud-linux [--vault FILE]\n  safeincloud-linux --demo\n  safeincloud-linux --smoke-test\n\nCtrl+F Search · Ctrl+N New · Ctrl+E Edit · Ctrl+G Generator · Ctrl+L Lock"
+msgstr "SafeInCloud Linux\n\n  safeincloud-linux [--vault FICHIER]\n  safeincloud-linux --demo\n  safeincloud-linux --smoke-test\n\nCtrl+F Rechercher · Ctrl+N Nouveau · Ctrl+E Modifier · Ctrl+G Générateur · Ctrl+L Verrouiller"
+
+msgid "Unknown option. See --help."
+msgstr "Option inconnue. Consultez --help."
+
+msgid "Please select only one database."
+msgstr "Veuillez sélectionner une seule base de données."
+
+msgid "The demo uses fictional data only."
+msgstr "La démonstration utilise uniquement des données fictives."
+
+msgid "The secure random source is unavailable."
+msgstr "La source aléatoire sécurisée est indisponible."
+
+msgid "The EFF word list is incomplete."
+msgstr "La liste de mots EFF est incomplète."
+
+msgid "Please choose between 4 and 10 words."
+msgstr "Choisissez entre 4 et 10 mots."
+
+msgid "Length must be between 4 and 64 characters."
+msgstr "La longueur doit être comprise entre 4 et 64 caractères."
+
+msgid "Please select at least one character group."
+msgstr "Sélectionnez au moins un groupe de caractères."
+
+msgid "No password yet"
+msgstr "Aucun mot de passe"
+
+msgid "No assessment over 72 characters"
+msgstr "Aucune évaluation au-delà de 72 caractères"
+
+msgid "Very weak"
+msgstr "Très faible"
+
+msgid "Weak"
+msgstr "Faible"
+
+msgid "Fair"
+msgstr "Moyen"
+
+msgid "Strong"
+msgstr "Fort"
+
+msgid "Very strong"
+msgstr "Très fort"
+
+#, rust-format
+msgid "Estimated crack time: {duration}"
+msgstr "Temps estimé pour casser le mot de passe : {duration}"
+
+msgid "less than one second"
+msgstr "moins d’une seconde"
+
+msgid "centuries"
+msgstr "des siècles"
+
+msgid "The recovery data is damaged."
+msgstr "Les données de récupération sont corrompues."
+
+msgid "Encrypted recovery is unavailable."
+msgstr "La récupération chiffrée est indisponible."
+
+msgid "Invalid recovery channel."
+msgstr "Canal de récupération invalide."
+
+msgid "The recovery data is too large."
+msgstr "Les données de récupération sont trop volumineuses."
+
+msgid "Invalid recovery data."
+msgstr "Données de récupération invalides."
+
+msgid "Encrypted recovery could not be transferred. The session is being terminated for security reasons."
+msgstr "La récupération chiffrée n’a pas pu être transférée. La session est fermée par sécurité."
+
+#, rust-format
+msgid "The locked process could not be restarted: {error}"
+msgstr "Le processus verrouillé n’a pas pu être redémarré : {error}"
+
+msgid "Truncated database header"
+msgstr "En-tête de base de données tronqué"
+
+msgid "Invalid header"
+msgstr "En-tête invalide"
+
+msgid "Invalid header array"
+msgstr "Tableau d’en-tête invalide"
+
+msgid "Incorrect password or damaged database"
+msgstr "Mot de passe incorrect ou base de données corrompue"
+
+msgid "Invalid cipher key"
+msgstr "Clé de chiffrement invalide"
+
+msgid "Invalid payload key"
+msgstr "Clé de données invalide"
+
+msgid "Incorrect password or damaged key descriptor"
+msgstr "Mot de passe incorrect ou descripteur de clé corrompu"
+
+msgid "Database XML must be UTF-8"
+msgstr "Le XML de la base de données doit être en UTF-8"
+
+msgid "XML exceeds 64 MiB limit"
+msgstr "Le XML dépasse la limite de 64 Mio"
+
+msgid "Invalid XML"
+msgstr "XML invalide"
+
+msgid "DTD and entity declarations are forbidden"
+msgstr "Les déclarations DTD et d’entités sont interdites"
+
+msgid "Invalid XML nesting"
+msgstr "Imbrication XML invalide"
+
+msgid "Too many XML elements"
+msgstr "Trop d’éléments XML"
+
+msgid "XML nesting exceeds limit"
+msgstr "L’imbrication XML dépasse la limite"
+
+msgid "Invalid database XML"
+msgstr "XML de base de données invalide"
+
+msgid "Expected one XML document element"
+msgstr "Un élément racine XML est attendu"
+
+msgid "Unexpected XML document"
+msgstr "Document XML inattendu"
+
+msgid "Database exceeds 32 MiB limit"
+msgstr "La base de données dépasse la limite de 32 Mio"
+
+msgid "Unsupported database format/version"
+msgstr "Format ou version de base de données non pris en charge"
+
+msgid "Invalid outer header"
+msgstr "En-tête externe invalide"
+
+msgid "Invalid compressed database"
+msgstr "Base de données compressée invalide"
+
+msgid "Truncated compressed database"
+msgstr "Base de données compressée tronquée"
+
+msgid "Unsupported version or oversized XML"
+msgstr "Version non prise en charge ou XML trop volumineux"
+
+msgid "Encrypted database exceeds 32 MiB limit"
+msgstr "La base chiffrée dépasse la limite de 32 Mio"
+
+#, rust-format
+msgid "Cannot open {path}"
+msgstr "Impossible d’ouvrir {path}"
+
+msgid "Card no longer exists"
+msgstr "L’entrée n’existe plus"
+
+msgid "Unsaved changes; save or discard before reloading"
+msgstr "Modifications non enregistrées : enregistrez-les ou abandonnez-les avant de recharger"
+
+msgid "Database changed outside this app; reload before saving"
+msgstr "La base a été modifiée en dehors de l’application ; rechargez-la avant d’enregistrer"
+
+msgid "Database has no filename"
+msgstr "La base de données n’a pas de nom de fichier"
+
+msgid "Cannot create encrypted backup"
+msgstr "Impossible de créer une sauvegarde chiffrée"
+
+msgid "Database changed while saving; original preserved"
+msgstr "La base a été modifiée pendant l’enregistrement ; l’original a été conservé"
+
+#, rust-format
+msgid "Cannot atomically replace database: {error}"
+msgstr "Impossible de remplacer atomiquement la base de données : {error}"
+
+msgid "Google authorization for the private Safe app folder is required. Please reconnect."
+msgstr "L’autorisation Google pour le dossier privé Safe est requise. Reconnectez-vous."
+
+msgid "Google Drive rejected the operation. Local changes remain saved."
+msgstr "Google Drive a refusé l’opération. Les modifications locales restent enregistrées."
+
+msgid "Google Drive file or response is too large."
+msgstr "Le fichier ou la réponse Google Drive est trop volumineux."
+
+msgid "Could not read the Google Drive file list."
+msgstr "Impossible de lire la liste des fichiers Google Drive."
+
+msgid "Google Drive returned an invalid or excessive file list."
+msgstr "Google Drive a renvoyé une liste de fichiers invalide ou trop volumineuse."
+
+msgid "Invalid cached identity."
+msgstr "Identité en cache invalide."
+
+msgid "Missing cache baseline."
+msgstr "Référence du cache manquante."
+
+msgid "Invalid Drive session identity."
+msgstr "Identité de session Drive invalide."
+
+msgid "Invalid cached Drive version."
+msgstr "Version Drive en cache invalide."
+
+msgid "Invalid Google Drive metadata."
+msgstr "Métadonnées Google Drive invalides."
+
+msgid "Google Drive returned a different file identity."
+msgstr "Google Drive a renvoyé une identité de fichier différente."
+
+msgid "Google Drive did not provide a safe file size."
+msgstr "Google Drive n’a pas fourni de taille de fichier sûre."
+
+msgid "Google Drive database size is unsupported."
+msgstr "La taille de la base Google Drive n’est pas prise en charge."
+
+msgid "Google Drive did not provide a safe file version."
+msgstr "Google Drive n’a pas fourni de version de fichier sûre."
+
+msgid "Google Drive did not provide a ciphertext checksum."
+msgstr "Google Drive n’a pas fourni de somme de contrôle des données chiffrées."
+
+msgid "Google Drive returned an invalid ciphertext checksum."
+msgstr "Google Drive a renvoyé une somme de contrôle invalide pour les données chiffrées."
+
+msgid "The Drive file changed during download. Please try again."
+msgstr "Le fichier Drive a changé pendant le téléchargement. Réessayez."
+
+msgid "The existing encrypted cache is unreadable or unsafe. It was not overwritten."
+msgstr "Le cache chiffré existant est illisible ou non sécurisé. Il n’a pas été écrasé."
+
+msgid "A local encrypted copy without a valid sync baseline exists. It was not overwritten."
+msgstr "Une copie locale chiffrée existe sans référence de synchronisation valide. Elle n’a pas été écrasée."
+
+msgid "Could not read the local encrypted database."
+msgstr "Impossible de lire la base de données locale chiffrée."
+
+msgid "The local encrypted database changed during synchronization. It was not overwritten."
+msgstr "La base locale chiffrée a changé pendant la synchronisation. Elle n’a pas été écrasée."
+
+msgid "Cloud saving requires a safe Drive file version."
+msgstr "L’enregistrement dans le cloud nécessite une version sûre du fichier Drive."
+
+msgid "Invalid cache directory."
+msgstr "Répertoire de cache invalide."
+
+msgid "Could not preserve encrypted upload recovery copy."
+msgstr "Impossible de conserver la copie chiffrée de récupération de l’envoi."
+
+msgid "The uploaded Drive version could not be confirmed. The encrypted recovery copy remains saved."
+msgstr "La version envoyée sur Drive n’a pas pu être confirmée. La copie de récupération chiffrée reste enregistrée."
+
+msgid "Encrypted database synchronized with Google Drive."
+msgstr "Base de données chiffrée synchronisée avec Google Drive."
+
+msgid "Invalid Google Drive file ID."
+msgstr "Identifiant de fichier Google Drive invalide."
+
+msgid "Cloud saving requires a strong Drive file version."
+msgstr "L’enregistrement dans le cloud nécessite une version forte du fichier Drive."
+
+msgid "Not a supported encrypted SafeInCloud database."
+msgstr "Base de données SafeInCloud chiffrée non prise en charge."
+
+msgid "Invalid local sync baseline."
+msgstr "Référence de synchronisation locale invalide."
+
+msgid "Mismatched cached identity."
+msgstr "L’identité en cache ne correspond pas."
+
+msgid "Invalid cached version."
+msgstr "Version en cache invalide."
+
+msgid "Invalid encrypted cache path."
+msgstr "Chemin du cache chiffré invalide."
+
+msgid "Could not retain the encrypted backup."
+msgstr "Impossible de conserver la sauvegarde chiffrée."
+
+msgid "Home directory is unavailable."
+msgstr "Le répertoire personnel est indisponible."
+
+msgid "Could not create private application directory."
+msgstr "Impossible de créer le répertoire privé de l’application."
+
+msgid "Unsafe application directory."
+msgstr "Répertoire de l’application non sécurisé."
+
+msgid "Could not protect application directory."
+msgstr "Impossible de protéger le répertoire de l’application."
+
+msgid "Unsafe private file."
+msgstr "Fichier privé non sécurisé."
+
+msgid "Private file too large."
+msgstr "Fichier privé trop volumineux."
+
+msgid "Invalid local storage path."
+msgstr "Chemin de stockage local invalide."
+
+msgid "Could not persist private application data."
+msgstr "Impossible d’enregistrer les données privées de l’application."
+
+msgid "Could not initialize Google authorization."
+msgstr "Impossible d’initialiser l’autorisation Google."
+
+msgid "Local authorization data is unreadable."
+msgstr "Les données locales d’autorisation sont illisibles."
+
+msgid "Local authorization data is unreadable or has unsafe permissions."
+msgstr "Les données locales d’autorisation sont illisibles ou leurs permissions ne sont pas sûres."
+
+msgid "Select the supplied official Windows executable first."
+msgstr "Sélectionnez d’abord l’exécutable Windows officiel fourni."
+
+msgid "Could not save the selected desktop client path."
+msgstr "Impossible d’enregistrer le chemin du client sélectionné."
+
+msgid "Invalid Google authorization response."
+msgstr "Réponse d’autorisation Google invalide."
+
+msgid "Could not save authorization."
+msgstr "Impossible d’enregistrer l’autorisation."
+
+msgid "Could not save authorization securely."
+msgstr "Impossible d’enregistrer l’autorisation de manière sécurisée."
+
+msgid "Connect Google Drive first."
+msgstr "Connectez d’abord Google Drive."
+
+msgid "Could not open the system browser for authorization."
+msgstr "Impossible d’ouvrir le navigateur système pour l’autorisation."
+
+msgid "Could not open the local authorization callback."
+msgstr "Impossible d’ouvrir le point de retour local d’autorisation."
+
+msgid "Local authorization unavailable."
+msgstr "Autorisation locale indisponible."
+
+msgid "Google authorization timed out. Please reconnect."
+msgstr "Le délai d’autorisation Google a expiré. Reconnectez-vous."
+
+msgid "Local Google authorization failed. Please reconnect."
+msgstr "L’autorisation Google locale a échoué. Reconnectez-vous."
+
+msgid "Google did not return a refresh token. Please reconnect with consent."
+msgstr "Google n’a pas renvoyé de jeton de renouvellement. Reconnectez-vous en donnant votre consentement."
+
+msgid "Google authorization was declined."
+msgstr "L’autorisation Google a été refusée."
+
+msgid "Authorization received. You can close this tab and return to SafeInCloud Linux."
+msgstr "Autorisation reçue. Vous pouvez fermer cet onglet et retourner dans SafeInCloud Linux."
+
+msgid "Invalid authorization callback."
+msgstr "Retour d’autorisation invalide."
+
+msgid "Google authorization or token refresh failed. Please reconnect."
+msgstr "L’autorisation Google ou le renouvellement du jeton a échoué. Reconnectez-vous."
+
+msgid "Google Drive connection failed. Local changes remain saved."
+msgstr "La connexion à Google Drive a échoué. Les modifications locales restent enregistrées."
+
+msgid "The Drive file changed on another device. Local changes are saved; the cloud file was not overwritten."
+msgstr "Le fichier Drive a changé sur un autre appareil. Les modifications locales sont enregistrées ; le fichier cloud n’a pas été écrasé."
+
+msgid "Local zxcvbn assessment. Model: 10,000 attempts per second; no guarantee."
+msgstr "Évaluation locale avec zxcvbn. Modèle : 10 000 tentatives par seconde ; aucune garantie."
+
+msgid "Local zxcvbn estimate at 10,000 attempts per second; no guarantee."
+msgstr "Estimation locale avec zxcvbn à 10 000 tentatives par seconde ; aucune garantie."
+
+msgid "Edit entry"
+msgstr "Modifier l’entrée"
+
+msgid "New entry"
+msgstr "Nouvelle entrée"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "For example: email or bank"
+msgstr "Par exemple : messagerie ou banque"
+
+msgid "Login"
+msgstr "Identifiant"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Website"
+msgstr "Site web"
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "Show or hide password"
+msgstr "Afficher ou masquer le mot de passe"
+
+msgid "Hide"
+msgstr "Masquer"
+
+msgid "Generate"
+msgstr "Générer"
+
+msgid "Open password generator"
+msgstr "Ouvrir le générateur de mots de passe"
+
+msgid "Notes"
+msgstr "Notes"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Password generator"
+msgstr "Générateur de mots de passe"
+
+msgid "Password type"
+msgstr "Type de mot de passe"
+
+msgid "Memorable"
+msgstr "Facile à mémoriser"
+
+msgid "Letters and numbers"
+msgstr "Lettres et chiffres"
+
+msgid "Random"
+msgstr "Aléatoire"
+
+msgid "Numbers only"
+msgstr "Chiffres uniquement"
+
+msgid "Length"
+msgstr "Longueur"
+
+msgid "Lowercase letters (a–z)"
+msgstr "Lettres minuscules (a–z)"
+
+msgid "Uppercase letters (A–Z)"
+msgstr "Lettres majuscules (A–Z)"
+
+msgid "Numbers (0–9)"
+msgstr "Chiffres (0–9)"
+
+msgid "Symbols (!@#…)"
+msgstr "Symboles (!@#…)"
+
+msgid "Exclude similar characters (I, l, 1, O, 0, o, |)"
+msgstr "Exclure les caractères similaires (I, l, 1, O, 0, o, |)"
+
+msgid "Generated locally using the operating system's secure random source"
+msgstr "Généré localement à l’aide de la source aléatoire sécurisée du système d’exploitation"
+
+msgid "Generate again"
+msgstr "Générer à nouveau"
+
+msgid "Copy"
+msgstr "Copier"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Apply"
+msgstr "Appliquer"
+
+msgid "Number of words"
+msgstr "Nombre de mots"
+
+msgid "Your passwords. On your Linux desktop."
+msgstr "Vos mots de passe. Sur votre bureau Linux."
+
+msgid "Open a local database or connect Google Drive."
+msgstr "Ouvrez une base locale ou connectez Google Drive."
+
+msgid "Master password"
+msgstr "Mot de passe principal"
+
+msgid "Unlock database"
+msgstr "Déverrouiller la base de données"
+
+msgid "Open file"
+msgstr "Ouvrir un fichier"
+
+msgid "Connect Google Drive"
+msgstr "Connecter Google Drive"
+
+msgid "Website icons"
+msgstr "Icônes de sites web"
+
+msgid "Load icons directly over HTTPS from the website and its image hosts. The cache remains in memory until locking."
+msgstr "Télécharger les icônes directement en HTTPS depuis le site et ses hébergeurs d’images. Le cache reste en mémoire jusqu’au verrouillage."
+
+msgid "Search"
+msgstr "Rechercher"
+
+msgid "New password (Ctrl+N)"
+msgstr "Nouveau mot de passe (Ctrl+N)"
+
+msgid "Generator"
+msgstr "Générateur"
+
+msgid "Sync Drive"
+msgstr "Synchroniser Drive"
+
+msgid "Lock"
+msgstr "Verrouiller"
+
+msgid "● Google Drive\nEncrypted local copy"
+msgstr "● Google Drive\nCopie locale chiffrée"
+
+msgid "● Local database\nStored on this device"
+msgstr "● Base de données locale\nStockée sur cet appareil"
+
+msgid "Unlocking database…"
+msgstr "Déverrouillage de la base de données…"
+
+msgid "Unlocked · Changes are stored locally in encrypted form"
+msgstr "Déverrouillé · Les modifications sont enregistrées localement sous forme chiffrée"
+
+msgid "Drive file ready. Please enter the master password."
+msgstr "Fichier Drive prêt. Saisissez le mot de passe principal."
+
+msgid "All entries"
+msgstr "Toutes les entrées"
+
+msgid "Favorites"
+msgstr "Favoris"
+
+msgid "Password entry"
+msgstr "Entrée de mot de passe"
+
+msgid "Your passwords, at a glance."
+msgstr "Vos mots de passe, en un coup d’œil."
+
+msgid "Select an entry or add your first password."
+msgstr "Sélectionnez une entrée ou ajoutez votre premier mot de passe."
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Credentials"
+msgstr "Identifiants"
+
+msgid "Click to copy · Clipboard is cleared after 30 seconds"
+msgstr "Cliquez pour copier · Le presse-papiers est vidé après 30 secondes"
+
+msgid "Label"
+msgstr "Étiquette"
+
+msgid "No label"
+msgstr "Aucune étiquette"
+
+msgid "Favorite"
+msgstr "Favori"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "Delete entry"
+msgstr "Supprimer l’entrée"
+
+msgid "Saved locally · Encrypted backup created"
+msgstr "Enregistré localement · Sauvegarde chiffrée créée"
+
+#, rust-format
+msgid "Saving failed. Changes can be recovered in encrypted form until saved: {error}"
+msgstr "Échec de l’enregistrement. Les modifications restent récupérables sous forme chiffrée jusqu’à leur enregistrement : {error}"
+
+#, rust-format
+msgid "Drive synchronization paused: changes could not be saved locally. {error}"
+msgstr "Synchronisation Drive suspendue : les modifications n’ont pas pu être enregistrées localement. {error}"
+
+msgid "Synchronizing Drive…"
+msgstr "Synchronisation de Drive…"
+
+msgid "Copied · Clipboard is cleared after 30 seconds"
+msgstr "Copié · Le presse-papiers est vidé après 30 secondes"
+
+msgid "The session was locked. Unsaved changes could not be recovered."
+msgstr "La session a été verrouillée. Les modifications non enregistrées n’ont pas pu être récupérées."
+
+msgid "Unsaved changes are preserved in encrypted form. Unlock again to recover them and keep the app open until they are saved."
+msgstr "Les modifications non enregistrées sont conservées sous forme chiffrée. Déverrouillez à nouveau pour les récupérer et gardez l’application ouverte jusqu’à leur enregistrement."
+
+msgid "Delete entry?"
+msgstr "Supprimer l’entrée ?"
+
+msgid "The entry will be moved to the trash."
+msgstr "L’entrée sera déplacée vers la corbeille."
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Unsaved changes"
+msgstr "Modifications non enregistrées"
+
+msgid "Keep the app open and save the changes after unlocking. Closing discards the recovery."
+msgstr "Gardez l’application ouverte et enregistrez les modifications après le déverrouillage. La fermeture abandonne la récupération."
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Discard and close"
+msgstr "Abandonner et fermer"
+
+msgid "Open SafeInCloud database"
+msgstr "Ouvrir une base de données SafeInCloud"
+
+msgid "Open"
+msgstr "Ouvrir"
+
+msgid "SafeInCloud database (*.db)"
+msgstr "Base de données SafeInCloud (*.db)"
+
+msgid "Drive configuration is unavailable."
+msgstr "La configuration Drive est indisponible."
+
+msgid "Connect"
+msgstr "Connecter"
+
+msgid "The locally available original application is used as a compatibility reference for the private SafeInCloud folder."
+msgstr "L’application officielle présente localement sert de référence de compatibilité pour le dossier privé SafeInCloud."
+
+msgid "Path to the official SafeInCloud.exe (optional if already configured)"
+msgstr "Chemin vers le fichier SafeInCloud.exe officiel (facultatif si déjà configuré)"
+
+msgid "Select original file…"
+msgstr "Sélectionner le fichier officiel…"
+
+msgid "Select official SafeInCloud.exe"
+msgstr "Sélectionner le fichier SafeInCloud.exe officiel"
+
+msgid "Complete Google sign-in in your browser…"
+msgstr "Terminez la connexion Google dans votre navigateur…"
+
+msgid "No SafeInCloud database found in the private Google folder."
+msgstr "Aucune base de données SafeInCloud trouvée dans le dossier Google privé."
+
+msgid "Select Drive database"
+msgstr "Sélectionner une base de données Drive"
+
+msgid "Loading encrypted Drive file…"
+msgstr "Chargement du fichier Drive chiffré…"
+
+#, rust-format
+msgid "{count} entry"
+msgid_plural "{count} entries"
+msgstr[0] "{count} entrée"
+msgstr[1] "{count} entrées"
+
+#, rust-format
+msgid "{count} year"
+msgid_plural "{count} years"
+msgstr[0] "{count} an"
+msgstr[1] "{count} ans"
+
+#, rust-format
+msgid "{count} day"
+msgid_plural "{count} days"
+msgstr[0] "{count} jour"
+msgstr[1] "{count} jours"
+
+#, rust-format
+msgid "{count} hour"
+msgid_plural "{count} hours"
+msgstr[0] "{count} heure"
+msgstr[1] "{count} heures"
+
+#, rust-format
+msgid "{count} minute"
+msgid_plural "{count} minutes"
+msgstr[0] "{count} minute"
+msgstr[1] "{count} minutes"
+
+#, rust-format
+msgid "{count} second"
+msgid_plural "{count} seconds"
+msgstr[0] "{count} seconde"
+msgstr[1] "{count} secondes"

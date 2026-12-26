@@ -10,7 +10,8 @@ jobs:
       - name: Install GTK4 development libraries
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libgtk-4-dev libfontconfig1-dev pkg-config xvfb dbus-x11
+          sudo apt-get install -y gettext libgtk-4-dev libfontconfig1-dev pkg-config xvfb dbus-x11
+          sudo locale-gen fr_FR.UTF-8
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -25,6 +26,8 @@ jobs:
       - name: Check native GTK workflows
         run: |
           cargo build --locked
-          xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo G_DEBUG=fatal-criticals target/debug/safeincloud-linux --smoke-test
+          for language in en fr de; do
+            xvfb-run -a env LC_ALL=fr_FR.UTF-8 LANGUAGE="$language" GDK_BACKEND=x11 GSK_RENDERER=cairo G_DEBUG=fatal-criticals target/debug/safeincloud-linux --smoke-test
+          done
       - name: Build release
         run: cargo build --locked --release

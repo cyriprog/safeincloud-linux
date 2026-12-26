@@ -2,6 +2,7 @@
 pub mod dotnet;
 pub mod drive;
 pub mod favicons;
+pub mod i18n;
 pub mod oauth;
 pub mod passwords;
 pub mod session;
