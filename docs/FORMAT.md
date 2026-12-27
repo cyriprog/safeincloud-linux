@@ -143,6 +143,40 @@ Linux reader displays only leading text before the first child element. The
 Windows observations above do not establish which elements or attributes are
 mandatory, all valid values, or compatibility with other client versions.
 
+#### Archive and trash behavior
+
+The inspected Windows IL treats `archived` and `deleted` as separate Boolean
+card attributes. The project owner reports the same workflow in the Android
+client. Both flags default to false; the Windows builder writes `true` when
+setting a flag and removes its attribute when clearing it.
+
+The built-in card lists apply distinct predicates:
+
+- The ordinary list excludes deleted cards, templates and archived cards.
+- Archives contains cards with `archived="true"` that are neither deleted nor
+  templates.
+- Trash contains cards with `deleted="true"`, including cards that may also
+  have `archived="true"`.
+
+The observed transitions are:
+
+- Deleting a card not already in Trash sets `deleted="true"` and leaves its
+  archive state unchanged.
+- Restoring clears `deleted`; it does not change `archived`. A previously
+  archived card therefore returns to Archives.
+- Archiving clears `deleted` and sets `archived="true"`. The Windows client
+  permits this action from Trash, moving that card directly to Archives.
+- Unarchiving clears `archived` without changing `deleted`.
+- Deleting a card already in Trash, or emptying Trash, removes the card content
+  and replaces it with a `<ghost>` carrying the same ID. The ghost is a
+  synchronization tombstone, not the card's previous content.
+
+These are observations of the inspected Windows executable, with the Android
+workflow confirmed by the project owner; they are not a complete vendor
+specification. At the time this behavior was documented, the Linux client
+still treated `archived` as opaque and only supported moving cards to Trash;
+its implementation is described separately in the XML interpretation table.
+
 ### Field history
 
 `history` can contain previous field data, including old passwords and other
