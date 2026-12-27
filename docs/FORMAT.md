@@ -133,11 +133,10 @@ The getters in the inspected executable recognize at least:
 password, PIN and secret fields. For a `text` field, Windows also infers an
 email, website or phone value type in some cases.
 
-**Linux visibility difference:** the current Linux reader uses `type` but does
-not interpret `password="true"`. A field marked `password="true"` and
-`type="login"`, `email`, `website` or `url` is consequently visible initially
-in the detail view, even though Windows treats it as a password. The debug
-export masks field values regardless of their type.
+The Linux reader treats fields marked `password="true"` as passwords regardless
+of their stored type, including in the detail view, editor, search and website
+icon lookup. It preserves the original type when saving. The debug export masks
+field values regardless of their type.
 
 Windows reads an element's string value through `XElement.Value`, whereas this
 Linux reader displays only leading text before the first child element. The

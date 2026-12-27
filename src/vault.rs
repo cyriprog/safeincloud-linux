@@ -32,7 +32,17 @@ pub const MAX_XML: usize = 64 * 1024 * 1024;
 pub struct Field {
     pub name: String,
     pub kind: String,
+    pub password: bool,
     pub value: String,
+}
+impl Field {
+    pub fn effective_kind(&self) -> &str {
+        if self.password {
+            "password"
+        } else {
+            &self.kind
+        }
+    }
 }
 #[derive(Clone)]
 pub struct Card {
@@ -728,6 +738,7 @@ impl Vault {
                     .map(|f| Field {
                         name: attr(f, "name"),
                         kind: attr(f, "type"),
+                        password: flag(f, "password"),
                         value: text(f),
                     })
                     .collect(),
@@ -803,6 +814,11 @@ impl Vault {
             };
             node.attributes.insert("name".into(), field.name.clone());
             node.attributes.insert("type".into(), field.kind.clone());
+            if field.password && !flag(&node, "password") {
+                node.attributes.insert("password".into(), "true".into());
+            } else if !field.password && flag(&node, "password") {
+                node.attributes.remove("password");
+            }
             set_text(&mut node, &field.value);
             replacements.push(XMLNode::Element(node));
         }
