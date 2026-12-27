@@ -50,7 +50,7 @@
   <xs:element name="notes" type="OpenContent"/>
   <xs:element name="history" type="OpenContent">
     <xs:annotation>
-      <xs:documentation>Opaque previous field data, potentially including old passwords. Not interpreted by this client. No vendor record structure is asserted.</xs:documentation>
+      <xs:documentation>Opaque previous field data, potentially including old passwords. Not interpreted by this client; values are masked in diagnostic exports. No vendor record structure is asserted.</xs:documentation>
     </xs:annotation>
   </xs:element>
 </xs:schema>

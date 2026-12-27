@@ -1,6 +1,60 @@
 msgid ""
 msgstr "Project-Id-Version: safeincloud-linux 1.0\nPO-Revision-Date: 2026-12-23 19:00+0100\nLast-Translator: SafeInCloud Linux contributors\nLanguage-Team: German\nLanguage: de\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Debug menu"
+msgstr "Debug-Menü"
+
+msgid "Export redacted XML…"
+msgstr "Bereinigtes XML exportieren…"
+
+msgid "Export redacted XML?"
+msgstr "Bereinigtes XML exportieren?"
+
+msgid "The saved database on disk will be exported in plaintext; unsaved changes are excluded. Values, notes, history and unknown content are masked. Outside history, id, autofill and color attributes are kept unmasked. Titles, field names, identifiers, types, XML names and namespaces may contain sensitive information. Review the file before sharing it."
+msgstr "Die auf dem Datenträger gespeicherte Datenbank wird im Klartext exportiert; ungespeicherte Änderungen sind ausgeschlossen. Werte, Notizen, Verlaufsdaten und unbekannte Inhalte werden maskiert. Außerhalb der Verlaufsdaten bleiben die Attribute id, autofill und color unmaskiert. Titel, Feldnamen, Kennungen, Typen, XML-Namen und Namensräume können vertrauliche Informationen enthalten. Prüfen Sie die Datei vor der Weitergabe."
+
+msgid "Continue"
+msgstr "Weiter"
+
+msgid "Export redacted XML"
+msgstr "Bereinigtes XML exportieren"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "The database is unavailable."
+msgstr "Die Datenbank ist nicht verfügbar."
+
+msgid "Choose a local export destination."
+msgstr "Wählen Sie ein lokales Exportziel."
+
+msgid "Redacted XML exported. Review it before sharing."
+msgstr "Bereinigtes XML exportiert. Prüfen Sie es vor der Weitergabe."
+
+msgid "XML export failed: {error}"
+msgstr "XML-Export fehlgeschlagen: {error}"
+
+msgid "Cannot open the saved database for export"
+msgstr "Die gespeicherte Datenbank kann für den Export nicht geöffnet werden"
+
+msgid "Cannot create the export file"
+msgstr "Die Exportdatei kann nicht erstellt werden"
+
+msgid "Cannot write the export"
+msgstr "Der Export kann nicht geschrieben werden"
+
+msgid "The export destination must be a regular file, not a symbolic link."
+msgstr "Das Exportziel muss eine reguläre Datei und darf kein symbolischer Link sein."
+
+msgid "Cannot inspect the saved database"
+msgstr "Die gespeicherte Datenbank kann nicht überprüft werden"
+
+msgid "Cannot replace the database with an XML export."
+msgstr "Die Datenbank kann nicht durch einen XML-Export ersetzt werden."
+
+msgid "Cannot inspect the export destination"
+msgstr "Das Exportziel kann nicht überprüft werden"
+
 msgid "Installed:"
 msgstr "Installiert:"
 

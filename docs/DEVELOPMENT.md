@@ -37,9 +37,11 @@ direnv allow
 The versioned `.envrc` expects the NixOS repository at `~/nixos`. If it is
 elsewhere, set `NIXOS_FLAKE_DIR` to that directory before running direnv. The
 shell provides Rust, GTK4, Fontconfig, rust-analyzer and Xvfb; tool versions
-follow the NixOS repository's lockfile. Rustup is not required. Changes to
-`.envrc` must be allowed again. Without direnv, start the shell directly from
-this project directory:
+follow the NixOS repository's lockfile. It also exposes the GTK4 settings
+schemas needed by the file chooser. Rustup is not required. Reload direnv or
+enter a new shell after changes to the NixOS shell; changes to `.envrc` must be
+allowed again. Without direnv, start the shell directly from this project
+directory:
 
 ```sh
 nix develop ~/nixos#safeincloud
@@ -121,6 +123,41 @@ their syntax with `msgfmt --check`.
 - **Copy:** the application's clipboard is cleared after 30 seconds or on
   locking; content copied by other applications in the meantime is preserved.
 
+### Debug XML export
+
+In a debug build (`cargo run --locked`, not the normal release build), unlock
+the database and use the debug menu in the toolbar to export redacted XML.
+Confirm the warning and choose a local filename. The export reads the
+encrypted database currently saved on disk using the unlocked session;
+unsaved in-memory changes are excluded. It is unavailable while the database is
+locked or synchronization is in progress. After confirmation in the file
+chooser, an existing regular file is replaced atomically. The database itself,
+its hard links and symbolic-link destinations cannot be replaced. The plaintext
+file is created with private permissions (0600 on Linux), including when
+replacing a file.
+
+Field values, notes, unknown attributes and text, comments and processing
+instruction data are masked, including content in deleted cards, templates and
+extensions. Elements named `history` remain present, but all their values and
+descendant values are masked, including attributes. Attributes named `history`
+are masked too. Outside history, attribute values named `id`, `autofill` and
+`color` remain unmasked. These rules include namespaced elements and attributes.
+Element and attribute names,
+namespace information and processing instruction targets remain.
+To help comparison, the export retains recognized card and label IDs and names,
+card titles, field names and types, label references, and boolean
+visibility/favorite flags. Other attribute values are masked. The export is
+indented for readability where this does not change field, note or label
+reference text; it describes the XML tree, not the exact original bytes.
+
+**This is not anonymization.** All retained names and values, including XML
+attribute names, namespace URIs and processing instruction targets, can
+themselves contain secrets or personal information. See
+[field history](FORMAT.md#field-history) for the handling of old values.
+Review and edit the file
+before sharing it, store it securely and delete it when no longer needed. See
+[FORMAT.md](FORMAT.md) for what the application reads.
+
 ## Google Drive
 
 Without a file argument, the app opens a known encrypted working copy even
@@ -182,11 +219,12 @@ G_DEBUG=fatal-warnings cargo test --locked --bin safeincloud-linux \
   wrong_password_keeps_entry_usable -- --ignored
 ```
 
-The GTK check operates the editor and generator with fictional data and checks
-saving, reopening, copying and locking. The separate process test checks the
-actual `exec`: the old heap and worker disappear, and encrypted pending changes
-require the master password again. Drive tests use synthetic responses from a
-local test server, not real tokens or user files.
+The GTK check opens both file chooser modes, operates the editor and generator
+with fictional data, and checks saving, reopening, copying and locking. The
+separate process test checks the actual `exec`: the old heap and worker
+disappear, and encrypted pending changes require the master password again.
+Drive tests use synthetic responses from a local test server, not real tokens or
+user files.
 
 The Rust port has not been tested writing to a real Drive file. A complete
 round trip of all possible XML features with a running current Windows

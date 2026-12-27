@@ -110,9 +110,9 @@ root. The Windows client has two XML export paths, both using that root and
   that every other root item is included.
 
 These are different export scopes, not demonstrated distinct XML formats.
-The inspected Windows export methods serialize the document without redaction;
-treat their output as sensitive plaintext. External files may be referenced
-rather than included.
+Unlike this project's redacted debug export, the inspected Windows export
+methods serialize the document without redaction; treat their output as
+sensitive plaintext. External files may be referenced rather than included.
 
 The getters in the inspected executable recognize at least:
 
@@ -136,7 +136,8 @@ email, website or phone value type in some cases.
 **Linux visibility difference:** the current Linux reader uses `type` but does
 not interpret `password="true"`. A field marked `password="true"` and
 `type="login"`, `email`, `website` or `url` is consequently visible initially
-in the detail view, even though Windows treats it as a password.
+in the detail view, even though Windows treats it as a password. The debug
+export masks field values regardless of their type.
 
 Windows reads an element's string value through `XElement.Value`, whereas this
 Linux reader displays only leading text before the first child element. The
@@ -208,6 +209,12 @@ present, do not contribute to that value. Their vendor representation has not
 been established and is also treated as opaque; the
 [indicative XSD](safeincloud-xml.xsd) leaves their structure open.
 
+In the debug export, history elements remain present, but all their text,
+CDATA, attribute values and descendant content are masked. This includes
+namespaced history elements and overrides the usual exceptions for `id`,
+`autofill` and `color` inside history. Attributes named `history` are masked
+too. The encrypted source retains the original history unchanged.
+
 ### Parser and schema limits
 
 The encrypted file is limited to 32 MiB and the decompressed XML to 64 MiB.
@@ -222,3 +229,7 @@ XSD validator, although the application requires `<database>`. It does not
 enforce resource limits or the UI's direct-child and leading-text rules. A
 successful schema validation therefore neither proves that the application
 will accept a file nor that it will display all its content.
+
+For a redacted diagnostic export from a debug build, see
+[Development and operation](DEVELOPMENT.md#debug-xml-export). The export is
+plaintext and is not an anonymization guarantee.
