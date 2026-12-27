@@ -173,6 +173,15 @@ xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo G_DEBUG=fatal-criticals \
   target/debug/safeincloud-linux --smoke-test
 ```
 
+Der Regressionstest für das fokussierte Passwortfeld benötigt ein aktives
+grafisches Fenster. Auf einem Desktop oder einem virtuellen Display mit
+Fenstermanager ausführen und GTK-Warnungen als fatal behandeln:
+
+```sh
+G_DEBUG=fatal-warnings cargo test --locked --bin safeincloud-linux \
+  wrong_password_keeps_entry_usable -- --ignored
+```
+
 Die GTK-Prüfung bedient Editor und Generator mit fiktiven Daten und prüft
 Speichern, erneutes Öffnen, Kopieren und Sperren. Der separate Prozess-Test
 prüft das tatsächliche `exec`: alter Heap und alter Worker verschwinden,

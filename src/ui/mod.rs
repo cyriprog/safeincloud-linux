@@ -632,6 +632,13 @@ impl Ui {
         );
         self.unlock_button
             .set_sensitive(s.path.is_some() && !s.busy);
+        // Move focus while GtkText can still receive its focus-out event.
+        if s.busy
+            && gtk::prelude::GtkWindowExt::focus(&self.window)
+                .is_some_and(|focus| focus.is_ancestor(&self.password))
+        {
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, None::<&gtk::Widget>);
+        }
         self.password.set_sensitive(!s.busy);
         self.sync_button.set_visible(s.session.is_some());
         self.sync_button.set_sensitive(s.unlocked && !s.busy);
@@ -679,6 +686,7 @@ impl Ui {
             match job {
                 Job::Unlock(result) => {
                     self.state.borrow_mut().busy = false;
+                    let failed = result.is_err();
                     match result {
                         Ok(vault) => {
                             {
@@ -700,6 +708,9 @@ impl Ui {
                         Err(error) => self.unlock_error.set_text(&error),
                     }
                     self.update_source();
+                    if failed && gtk::prelude::GtkWindowExt::focus(&self.window).is_none() {
+                        self.password.grab_focus();
+                    }
                 }
                 Job::Sync(vault, session, result) => {
                     {
@@ -1932,4 +1943,98 @@ pub fn run(args: Arguments) {
     });
     application.run_with_args::<&str>(&[]);
     owner.borrow_mut().take();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn wrong_password_keeps_entry_usable() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.Test")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("test.db");
+        std::fs::write(
+            &path,
+            vault::encrypt(b"<database/>", "test-only", 2).unwrap(),
+        )
+        .unwrap();
+        let ui = Ui::new(
+            &application,
+            Arguments {
+                path: Some(path),
+                ..Arguments::default()
+            },
+        );
+        let context = glib::MainContext::default();
+        let iterate_until = |phase: &str, predicate: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !predicate() {
+                assert!(Instant::now() < deadline, "GTK test timed out: {phase}");
+                context.iteration(false);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        iterate_until("window active", &|| ui.window.is_active());
+        assert!(ui.password.grab_focus());
+        iterate_until("password focus", &|| {
+            gtk::prelude::GtkWindowExt::focus(&ui.window)
+                .is_some_and(|focus| focus.is_ancestor(&ui.password))
+        });
+        ui.password.set_text("incorrect");
+        ui.password.emit_by_name::<()>("activate", &[]);
+        assert!(ui.state.borrow().busy);
+        assert!(!ui.password.is_sensitive());
+        iterate_until("unlock", &|| !ui.state.borrow().busy);
+        assert!(!ui.state.borrow().unlocked);
+        assert!(!ui.unlock_error.text().is_empty());
+        assert!(ui.password.is_sensitive());
+        assert!(ui.password.text().is_empty());
+        assert!(
+            gtk::prelude::GtkWindowExt::focus(&ui.window)
+                .is_some_and(|focus| focus.is_ancestor(&ui.password)),
+            "password entry regains focus after an unsuccessful unlock"
+        );
+        let until = Instant::now() + Duration::from_secs(2);
+        iterate_until("cursor blink", &|| Instant::now() >= until);
+
+        ui.password.set_text("incorrect by button");
+        assert!(ui.unlock_button.grab_focus());
+        ui.unlock_button.emit_clicked();
+        iterate_until("button unlock", &|| !ui.state.borrow().busy);
+        assert!(
+            gtk::prelude::GtkWindowExt::focus(&ui.window)
+                .is_some_and(|focus| focus.is_ancestor(&ui.password)),
+            "password entry regains focus after clicking unlock"
+        );
+
+        ui.password.set_text("incorrect again");
+        ui.password.emit_by_name::<()>("activate", &[]);
+        let open_file = ui
+            .unlock_button
+            .next_sibling()
+            .unwrap()
+            .first_child()
+            .unwrap();
+        assert!(open_file.grab_focus());
+        iterate_until("second unlock", &|| !ui.state.borrow().busy);
+        assert_eq!(
+            gtk::prelude::GtkWindowExt::focus(&ui.window).as_ref(),
+            Some(&open_file),
+            "an intentional focus change is preserved"
+        );
+
+        assert!(ui.password.grab_focus());
+        ui.password.set_text("test-only");
+        ui.password.emit_by_name::<()>("activate", &[]);
+        iterate_until("successful retry", &|| !ui.state.borrow().busy);
+        assert!(ui.state.borrow().unlocked);
+        ui.window.close();
+    }
 }
