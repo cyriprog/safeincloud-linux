@@ -602,6 +602,24 @@ msgstr "Toutes les entrées"
 msgid "Favorites"
 msgstr "Favoris"
 
+msgid "Archives"
+msgstr "Archives"
+
+msgid "Trash"
+msgstr "Corbeille"
+
+msgid "Empty trash"
+msgstr "Vider la corbeille"
+
+msgid "No archived entries."
+msgstr "Aucune entrée archivée."
+
+msgid "Trash is empty."
+msgstr "La corbeille est vide."
+
+msgid "No matching entries."
+msgstr "Aucune entrée correspondante."
+
 msgid "Password entry"
 msgstr "Entrée de mot de passe"
 
@@ -635,6 +653,18 @@ msgstr "Note"
 msgid "Delete entry"
 msgstr "Supprimer l’entrée"
 
+msgid "Archive entry"
+msgstr "Archiver l’entrée"
+
+msgid "Unarchive entry"
+msgstr "Désarchiver l’entrée"
+
+msgid "Restore from trash"
+msgstr "Restaurer depuis la corbeille"
+
+msgid "Delete permanently"
+msgstr "Supprimer définitivement"
+
 msgid "Saved locally · Encrypted backup created"
 msgstr "Enregistré localement · Sauvegarde chiffrée créée"
 
@@ -663,6 +693,21 @@ msgstr "Supprimer l’entrée ?"
 
 msgid "The entry will be moved to the trash."
 msgstr "L’entrée sera déplacée vers la corbeille."
+
+msgid "Delete entry permanently?"
+msgstr "Supprimer définitivement l’entrée ?"
+
+msgid "The entry content will be permanently removed. A synchronization tombstone will remain."
+msgstr "Le contenu de l’entrée sera supprimé définitivement. Un marqueur de synchronisation sera conservé."
+
+msgid "Empty trash?"
+msgstr "Vider la corbeille ?"
+
+msgid "All entries in the trash will be permanently removed. This cannot be undone."
+msgstr "Toutes les entrées de la corbeille seront supprimées définitivement. Cette action est irréversible."
+
+msgid "The vault is not available."
+msgstr "Le coffre-fort n’est pas disponible."
 
 msgid "Delete"
 msgstr "Supprimer"

@@ -602,6 +602,24 @@ msgstr "Alle Einträge"
 msgid "Favorites"
 msgstr "Favoriten"
 
+msgid "Archives"
+msgstr "Archiv"
+
+msgid "Trash"
+msgstr "Papierkorb"
+
+msgid "Empty trash"
+msgstr "Papierkorb leeren"
+
+msgid "No archived entries."
+msgstr "Keine archivierten Einträge."
+
+msgid "Trash is empty."
+msgstr "Der Papierkorb ist leer."
+
+msgid "No matching entries."
+msgstr "Keine passenden Einträge."
+
 msgid "Password entry"
 msgstr "Passwort-Eintrag"
 
@@ -635,6 +653,18 @@ msgstr "Notiz"
 msgid "Delete entry"
 msgstr "Eintrag löschen"
 
+msgid "Archive entry"
+msgstr "Eintrag archivieren"
+
+msgid "Unarchive entry"
+msgstr "Eintrag aus dem Archiv holen"
+
+msgid "Restore from trash"
+msgstr "Aus dem Papierkorb wiederherstellen"
+
+msgid "Delete permanently"
+msgstr "Endgültig löschen"
+
 msgid "Saved locally · Encrypted backup created"
 msgstr "Lokal gespeichert · verschlüsselte Sicherung erstellt"
 
@@ -663,6 +693,21 @@ msgstr "Eintrag löschen?"
 
 msgid "The entry will be moved to the trash."
 msgstr "Der Eintrag wird in den Papierkorb verschoben."
+
+msgid "Delete entry permanently?"
+msgstr "Eintrag endgültig löschen?"
+
+msgid "The entry content will be permanently removed. A synchronization tombstone will remain."
+msgstr "Der Inhalt des Eintrags wird endgültig entfernt. Eine Synchronisierungsmarkierung bleibt erhalten."
+
+msgid "Empty trash?"
+msgstr "Papierkorb leeren?"
+
+msgid "All entries in the trash will be permanently removed. This cannot be undone."
+msgstr "Alle Einträge im Papierkorb werden endgültig entfernt. Dieser Vorgang kann nicht rückgängig gemacht werden."
+
+msgid "The vault is not available."
+msgstr "Der Tresor ist nicht verfügbar."
 
 msgid "Delete"
 msgstr "Löschen"

@@ -179,6 +179,7 @@ fn debug_export_redacts_saved_document_without_changing_the_open_vault() {
         </card>
         <card id="8" title="Deleted" deleted="true"><field name="PIN" type="pin">deleted-secret</field></card>
         <card id="10" title="Template" template="true"><field name="Secret" type="secret">template-secret</field></card>
+        <card id="11" title="Archived" archived="true"/>
         <unknown title="unknown-secret"><field name="nested-secret">nested-value</field></unknown>
         </database><!--after-secret-->"#;
     let encrypted = encrypt(xml, PASSWORD, 2).unwrap();
@@ -196,6 +197,10 @@ fn debug_export_redacts_saved_document_without_changing_the_open_vault() {
     assert_eq!(attr(card, "title"), "Saved title");
     assert_eq!(attr(card, "id"), "7");
     assert_eq!(attr(card, "star"), "true");
+    let archived = children(root, "card")
+        .find(|card| attr(card, "id") == "11")
+        .unwrap();
+    assert_eq!(attr(archived, "archived"), "true");
     assert_eq!(text(children(card, "label_id").next().unwrap()), "9");
     let fields: Vec<_> = children(card, "field").collect();
     assert_eq!(attr(fields[0], "name"), "Password");
@@ -537,6 +542,88 @@ fn trash_is_recoverable_and_favorite_retains_fields() {
     let card = vault.root().get_child("card").unwrap();
     assert!(flag(card, "deleted"));
     assert!(card.get_child("field").is_some());
+}
+
+#[test]
+fn archive_trash_restore_and_unarchive_keep_the_flags_independent() {
+    let xml = br#"<database>
+        <card id="7" title="Normal"/>
+        <card id="8" title="Archived" archived="true"/>
+        <card id="9" title="Archived in trash" archived="true" deleted="true"/>
+        <card id="10" title="Template in trash" template="true" deleted="true"/>
+        <card id="11" title="Trash"/>
+    </database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    let ids = |cards: Vec<Card>| cards.into_iter().map(|card| card.id).collect::<Vec<_>>();
+
+    assert_eq!(ids(vault.cards()), ["7", "11"]);
+    assert_eq!(ids(vault.archived_cards()), ["8"]);
+    assert_eq!(ids(vault.trashed_cards()), ["9", "10"]);
+
+    vault.restore("9").unwrap();
+    assert_eq!(ids(vault.archived_cards()), ["8", "9"]);
+    vault.delete("8").unwrap();
+    assert!(flag(
+        children(vault.root(), "card")
+            .find(|card| attr(card, "id") == "8")
+            .unwrap(),
+        "archived"
+    ));
+    vault.restore("8").unwrap();
+    vault.unarchive("8").unwrap();
+    assert_eq!(ids(vault.cards()), ["7", "8", "11"]);
+
+    vault.delete("11").unwrap();
+    vault.archive("11").unwrap();
+    assert_eq!(ids(vault.archived_cards()), ["9", "11"]);
+    assert!(!flag(
+        children(vault.root(), "card")
+            .find(|card| attr(card, "id") == "11")
+            .unwrap(),
+        "deleted"
+    ));
+
+    let reopened = Vault::from_encrypted("unused", &vault.encrypted().unwrap(), PASSWORD).unwrap();
+    assert_eq!(ids(reopened.archived_cards()), ["9", "11"]);
+    assert_eq!(ids(reopened.trashed_cards()), ["10"]);
+}
+
+#[test]
+fn permanent_delete_and_empty_trash_replace_content_with_ghost_ids() {
+    let xml = br#"<database><card id="1" title="First" deleted="true"><field name="Secret">first-secret</field></card><card id="2" title="Second" archived="true" deleted="true"><field name="Secret">second-secret</field></card><card id="3" title="Keep"/></database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+
+    vault.delete("1").unwrap();
+    assert!(children(vault.root(), "card").all(|card| attr(card, "id") != "1"));
+    let ghost = children(vault.root(), "ghost")
+        .find(|ghost| attr(ghost, "id") == "1")
+        .unwrap();
+    let time_stamp = attr(ghost, "time_stamp").parse::<u128>().unwrap();
+    assert!(time_stamp > 0);
+    assert_eq!(attr(ghost, "first_stamp"), time_stamp.to_string());
+    let deleted =
+        String::from_utf8(decrypt(&vault.encrypted().unwrap(), PASSWORD).unwrap()).unwrap();
+    assert!(!deleted.contains("first-secret"));
+
+    assert_eq!(vault.empty_trash().unwrap(), 1);
+    assert!(children(vault.root(), "card").all(|card| attr(card, "id") != "2"));
+    let ghost = children(vault.root(), "ghost")
+        .find(|ghost| attr(ghost, "id") == "2")
+        .unwrap();
+    assert!(attr(ghost, "time_stamp").parse::<u128>().unwrap() > 0);
+    assert_eq!(
+        vault
+            .cards()
+            .iter()
+            .map(|card| card.id.as_str())
+            .collect::<Vec<_>>(),
+        ["3"]
+    );
+    let saved = String::from_utf8(decrypt(&vault.encrypted().unwrap(), PASSWORD).unwrap()).unwrap();
+    assert!(!saved.contains("first-secret"));
+    assert!(!saved.contains("second-secret"));
 }
 
 #[test]

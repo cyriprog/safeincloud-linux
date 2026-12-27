@@ -51,13 +51,20 @@ while allowing unknown content.
 
 | Location | Read as | Behavior |
 | --- | --- | --- |
-| `database/card` | Entry | Direct children only; excluded from the visible list when `template` or `deleted` is `true`. |
+| `database/card` | Entry | Direct children only. The ordinary list excludes cards with `template`, `deleted` or `archived` set to `true`. |
 | `card/@id`, `card/@title` | ID, title | Missing attributes become empty strings. The ID is used to select and edit the entry. |
-| `card/@star` | Favorite | True only when the value equals `true`, ignoring ASCII case; all other values are false. The same rule applies to `template` and `deleted`. |
+| `card/@star` | Favorite | True only when the value equals `true`, ignoring ASCII case; all other values are false. |
+| `card/@template`, `@deleted`, `@archived` | Lifecycle flags | True only when the value equals `true`, ignoring ASCII case; all other values are false. |
 | `card/field` | Field | Every direct child is read in document order. `@name` and `@type` default to empty strings; leading text is the value. |
 | `card/notes` | Notes | Leading text of the first direct `notes` child; missing notes become empty. |
 | `database/label` | Label | Direct children only; labels marked `deleted="true"` are excluded. `@id` and `@name` default to empty strings. |
 | `card/label_id` | Label membership | Leading text of every direct child is compared with label IDs. |
+
+`Vault::archived_cards()` returns non-template archived cards that are not
+deleted. `Vault::trashed_cards()` returns every deleted card, including a card
+that is also archived or marked as a template. These collections back the
+Archives and Trash views; the ordinary `cards()` view excludes both archived
+and deleted entries.
 
 Only unprefixed elements without a namespace are recognized as the names above.
 Leading text means text and CDATA before the first child element, concatenated;
@@ -86,10 +93,14 @@ For example, this is fictional data:
 
 Unknown elements, namespaced extensions, attributes, comments and processing
 instructions are retained when editing, rather than interpreted as known
-content. Attachments, record merging, ghosts, history semantics and newer
-features are not implemented. Serialization does not preserve lexical details
-such as quote styles or CDATA boundaries, and a complete official-client
-roundtrip is not established; see [WRITING.md](WRITING.md).
+content. Attachments, record merging, ghost reconciliation, history semantics
+and newer features are not implemented. Permanent deletion wipes the removed
+card subtree in memory and leaves a `<ghost>` tombstone with the same ID and
+deletion-time `time_stamp`/`first_stamp` values;
+merging ghosts during synchronization is not implemented. Serialization does
+not preserve lexical details such as quote styles or CDATA boundaries, and a
+complete official-client roundtrip is not established; see
+[WRITING.md](WRITING.md).
 
 ### Observations from the Windows client
 
@@ -142,6 +153,42 @@ Windows reads an element's string value through `XElement.Value`, whereas this
 Linux reader displays only leading text before the first child element. The
 Windows observations above do not establish which elements or attributes are
 mandatory, all valid values, or compatibility with other client versions.
+
+#### Archive and trash behavior
+
+The inspected Windows IL treats `archived` and `deleted` as separate Boolean
+card attributes. The project owner reports the same workflow in the Android
+client. Both flags default to false; the Windows builder writes `true` when
+setting a flag and removes its attribute when clearing it.
+
+The built-in card lists apply distinct predicates:
+
+- The ordinary list excludes deleted cards, templates and archived cards.
+- Archives contains cards with `archived="true"` that are neither deleted nor
+  templates.
+- Trash contains cards with `deleted="true"`, including cards that may also
+  have `archived="true"`.
+
+The observed transitions are:
+
+- Deleting a card not already in Trash sets `deleted="true"` and leaves its
+  archive state unchanged.
+- Restoring clears `deleted`; it does not change `archived`. A previously
+  archived card therefore returns to Archives.
+- Archiving clears `deleted` and sets `archived="true"`. The Windows client
+  permits this action from Trash, moving that card directly to Archives.
+- Unarchiving clears `archived` without changing `deleted`.
+- Deleting a card already in Trash, or emptying Trash, removes the card content
+  and replaces it with a `<ghost>` carrying the same ID. The ghost is a
+  synchronization tombstone, not the card's previous content.
+
+These are observations of the inspected Windows executable, with the Android
+workflow confirmed by the project owner; they are not a complete vendor
+specification. The Linux client now provides separate ordinary, Archives and
+Trash views and implements these flag transitions. Trash entries are read-only;
+restoring or archiving them clears `deleted`, and permanent deletion leaves a
+same-ID ghost. Permanent deletion and Empty Trash require confirmation. Ghost
+reconciliation and merging during synchronization remain unimplemented.
 
 ### Field history
 
