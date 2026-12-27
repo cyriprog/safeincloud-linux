@@ -94,12 +94,23 @@ mod tests {
     fn selects_system_language_and_plural_forms() {
         if let Ok(language) = std::env::var("SAFEINCLOUD_TEST_LANGUAGE") {
             init().unwrap();
-            let (search, one, two) = match language.as_str() {
-                "fr" => ("Rechercher", "{count} entrée", "{count} entrées"),
-                "de" => ("Suchen", "{count} Eintrag", "{count} Einträge"),
-                _ => ("Search", "{count} entry", "{count} entries"),
+            let (search, debug_menu, one, two) = match language.as_str() {
+                "fr" => (
+                    "Rechercher",
+                    "Menu de débogage",
+                    "{count} entrée",
+                    "{count} entrées",
+                ),
+                "de" => (
+                    "Suchen",
+                    "Debug-Menü",
+                    "{count} Eintrag",
+                    "{count} Einträge",
+                ),
+                _ => ("Search", "Debug menu", "{count} entry", "{count} entries"),
             };
             assert_eq!(tr("Search"), search);
+            assert_eq!(tr("Debug menu"), debug_menu);
             assert_eq!(ntr("{count} entry", "{count} entries", 1), one);
             assert_eq!(ntr("{count} entry", "{count} entries", 2), two);
             assert_eq!(

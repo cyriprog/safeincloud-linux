@@ -37,8 +37,10 @@ direnv allow
 Die versionierte `.envrc` erwartet das NixOS-Repository unter `~/nixos`. Liegt
 es woanders, `NIXOS_FLAKE_DIR` vor dem Aufruf von direnv auf dessen Verzeichnis
 setzen. Die Shell stellt Rust, GTK4, Fontconfig, rust-analyzer und Xvfb bereit;
-die Werkzeugversionen folgen dem Lockfile des NixOS-Repositorys. Rustup ist
-nicht erforderlich. Änderungen an `.envrc` müssen erneut erlaubt werden.
+die Werkzeugversionen folgen dem Lockfile des NixOS-Repositorys. Sie stellt
+auch die GTK4-Einstellungsschemas für den Dateiauswahldialog bereit. Rustup ist
+nicht erforderlich. Nach Änderungen an der NixOS-Shell direnv neu laden oder
+eine neue Shell öffnen; Änderungen an `.envrc` müssen erneut erlaubt werden.
 Ohne direnv kann die Shell direkt aus diesem Projektverzeichnis gestartet werden:
 
 ```sh
@@ -121,6 +123,43 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
 - **Kopieren:** die eigene Zwischenablage wird nach 30 Sekunden oder beim Sperren
   geleert; inzwischen von anderen Anwendungen kopierte Inhalte bleiben erhalten.
 
+### Debug-XML-Export
+
+In einem Debug-Build (`cargo run --locked`, nicht im regulären Release-Build)
+die Datenbank entsperren und im Debug-Menü der Werkzeugleiste den bereinigten
+XML-Export wählen. Nach der Warnung einen lokalen Dateinamen wählen. Der
+Export liest die auf dem Datenträger gespeicherte verschlüsselte Datenbank mit
+der entsperrten Sitzung; ungespeicherte Änderungen sind nicht enthalten. Bei
+gesperrter Datenbank und während der Synchronisierung ist er nicht verfügbar.
+Nach Bestätigung im Dateiauswahldialog wird eine vorhandene reguläre Datei
+atomar ersetzt. Die Datenbank selbst, ihre Hardlinks und symbolische Links als
+Ziel können nicht ersetzt werden. Die Klartextdatei wird auch beim Ersetzen mit
+privaten Rechten erstellt (0600 unter Linux).
+
+Feldwerte, Notizen, unbekannte Attribute und Texte, Kommentare und Daten von
+Verarbeitungsanweisungen werden maskiert, auch in gelöschten Einträgen,
+Vorlagen und Erweiterungen. Elemente namens `history` bleiben erhalten, aber
+alle ihre Werte und die Werte ihrer Nachfahren einschließlich der Attribute
+werden maskiert. Attribute namens `history` werden ebenfalls maskiert.
+Außerhalb der Verlaufsdaten bleiben die Attributwerte `id`, `autofill` und
+`color` unmaskiert, auch bei Elementen und Attributen mit Namensraum. Element- und
+Attributnamen, Namensrauminformationen und Ziele von Verarbeitungsanweisungen
+bleiben erhalten. Für den Vergleich
+bleiben bekannte Eintrags- und Label-IDs und Namen, Eintragstitel, Feldnamen
+und -typen, Label-Verweise sowie boolesche Sichtbarkeits- und
+Favoritenmarkierungen erhalten. Andere Attributwerte werden maskiert. Der Export
+wird zur besseren Lesbarkeit eingerückt, soweit dies Feld-, Notiz- oder
+Label-Verweistext nicht verändert; er beschreibt den XML-Baum, nicht die
+ursprüngliche Byte-Darstellung.
+
+**Dies ist keine Anonymisierung.** Alle erhaltenen Namen und Werte, einschließlich
+XML-Attributnamen, Namensraum-URIs und Zielen von Verarbeitungsanweisungen,
+können selbst Geheimnisse oder persönliche Daten enthalten. Der Abschnitt
+[Feldverlauf](FORMAT.md#field-history) beschreibt den Umgang mit alten Werten.
+Die Datei vor einer
+Weitergabe prüfen und bearbeiten, sicher aufbewahren und nach Gebrauch löschen.
+[FORMAT.md](FORMAT.md) beschreibt die gelesenen XML-Daten.
+
 ## Google Drive
 
 Ohne Dateiparameter öffnet die App eine bekannte verschlüsselte Arbeitskopie
@@ -182,12 +221,12 @@ G_DEBUG=fatal-warnings cargo test --locked --bin safeincloud-linux \
   wrong_password_keeps_entry_usable -- --ignored
 ```
 
-Die GTK-Prüfung bedient Editor und Generator mit fiktiven Daten und prüft
-Speichern, erneutes Öffnen, Kopieren und Sperren. Der separate Prozess-Test
-prüft das tatsächliche `exec`: alter Heap und alter Worker verschwinden,
-verschlüsselte ausstehende Änderungen benötigen erneut das Masterpasswort.
-Die Drive-Tests nutzen synthetische Antworten eines lokalen Testservers,
-keine echten Token oder Benutzerdateien.
+Die GTK-Prüfung öffnet beide Dateiauswahlmodi, bedient Editor und Generator mit
+fiktiven Daten und prüft Speichern, erneutes Öffnen, Kopieren und Sperren. Der
+separate Prozess-Test prüft das tatsächliche `exec`: alter Heap und alter Worker
+verschwinden, verschlüsselte ausstehende Änderungen benötigen erneut das
+Masterpasswort. Die Drive-Tests nutzen synthetische Antworten eines lokalen
+Testservers, keine echten Token oder Benutzerdateien.
 
 Die Rust-Portierung wurde nicht an der echten Drive-Datei schreibend getestet.
 Ein vollständiger Roundtrip aller möglichen XML-Features mit einer laufenden
