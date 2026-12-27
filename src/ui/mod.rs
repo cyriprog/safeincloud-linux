@@ -34,6 +34,7 @@ enum Job {
 enum Filter {
     All,
     Favorites,
+    Expiring,
     Archived,
     Trash,
     Label(String),
@@ -480,6 +481,7 @@ impl Ui {
                             ui.state.borrow_mut().filter = match name.as_str() {
                                 "all" => Filter::All,
                                 "favorites" => Filter::Favorites,
+                                "expiring" => Filter::Expiring,
                                 "archived" => Filter::Archived,
                                 "trash" => Filter::Trash,
                                 _ => Filter::Label(name.to_string()),
@@ -860,6 +862,12 @@ impl Ui {
                 "starred-symbolic",
             ),
             (
+                "expiring".to_owned(),
+                tr("Expiring"),
+                cards.iter().filter(|c| c.expiration.is_some()).count(),
+                "appointment-soon-symbolic",
+            ),
+            (
                 "archived".to_owned(),
                 tr("Archives"),
                 archived,
@@ -897,6 +905,7 @@ impl Ui {
             self.navigation.append(&row);
             if (filter == Filter::All && id == "all")
                 || (filter == Filter::Favorites && id == "favorites")
+                || (filter == Filter::Expiring && id == "expiring")
                 || (filter == Filter::Archived && id == "archived")
                 || (filter == Filter::Trash && id == "trash")
                 || matches!(&filter,Filter::Label(value)if value==&id)
@@ -918,6 +927,7 @@ impl Ui {
             };
             let filter = s.filter.clone();
             let cards = match &filter {
+                Filter::Expiring => v.expiring_cards(),
                 Filter::Archived => v.archived_cards(),
                 Filter::Trash => v.trashed_cards(),
                 _ => v.cards(),
@@ -940,6 +950,7 @@ impl Ui {
             let filter = match &filter {
                 Filter::All => true,
                 Filter::Favorites => c.favorite,
+                Filter::Expiring => c.expiration.is_some(),
                 Filter::Archived | Filter::Trash => true,
                 Filter::Label(id) => c.label_ids.contains(id),
             };
@@ -956,7 +967,15 @@ impl Ui {
                         })
                         .any(|f| f.value.to_lowercase().contains(&query)))
         });
-        cards.sort_by_key(|c| c.title.to_lowercase());
+        if filter == Filter::Expiring {
+            cards.sort_by_key(|c| {
+                c.expiration
+                    .map(|expiration| expiration.expires_at_millis)
+                    .unwrap_or(i64::MAX)
+            });
+        } else {
+            cards.sort_by_key(|c| c.title.to_lowercase());
+        }
         self.updating.set(true);
         clear(&self.entries);
         let mut selection = None;
@@ -987,6 +1006,15 @@ impl Ui {
             let login = text(login, "muted");
             login.set_ellipsize(gtk::pango::EllipsizeMode::End);
             labels.append(&login);
+            if filter == Filter::Expiring {
+                if let Some(expiration) = card.expiration {
+                    let status = match expiration.status {
+                        vault::ExpirationStatus::Expired => tr("Expired"),
+                        vault::ExpirationStatus::Expiring => tr("Expiring soon"),
+                    };
+                    labels.append(&text(&status, "muted"));
+                }
+            }
             line.append(&labels);
             if card.favorite {
                 line.append(&gtk::Image::from_icon_name("starred-symbolic"));
@@ -1016,6 +1044,7 @@ impl Ui {
         let s = self.state.borrow();
         let vault = s.vault.as_ref()?;
         let cards = match &s.filter {
+            Filter::Expiring => vault.expiring_cards(),
             Filter::Archived => vault.archived_cards(),
             Filter::Trash => vault.trashed_cards(),
             _ => vault.cards(),
@@ -1091,6 +1120,7 @@ impl Ui {
                 tr("No matching entries.")
             } else {
                 match &self.state.borrow().filter {
+                    Filter::Expiring => tr("No expired or soon-to-expire entries."),
                     Filter::Archived => tr("No archived entries."),
                     Filter::Trash => tr("Trash is empty."),
                     _ => tr("Select an entry or add your first password."),
@@ -2447,6 +2477,85 @@ impl Ui {
         );
         new_editor.destroy();
         let lifecycle_id = self.current_card().unwrap().id;
+        let navigation_row = |name: &str| {
+            (0..64)
+                .filter_map(|index| self.navigation.row_at_index(index))
+                .find(|row| row.widget_name() == name)
+                .expect("lifecycle navigation row exists")
+        };
+        let expiring_id = {
+            let mut state = self.state.borrow_mut();
+            let id = state
+                .vault
+                .as_mut()
+                .unwrap()
+                .upsert(
+                    None,
+                    "Synthetic expired entry",
+                    &[Field {
+                        name: "Expiry".into(),
+                        kind: "expiry".into(),
+                        password: false,
+                        value: "01/2000".into(),
+                    }],
+                    "",
+                )
+                .unwrap();
+            state.filter = Filter::Expiring;
+            state.selected = Some(id.clone());
+            id
+        };
+        self.refresh();
+        let expiring_row = navigation_row("expiring");
+        self.navigation.select_row(Some(&expiring_row));
+        let expiring_card = self.current_card().expect("expired entry is listed");
+        assert_eq!(expiring_card.id, expiring_id);
+        assert_eq!(
+            expiring_card.expiration.unwrap().status,
+            vault::ExpirationStatus::Expired
+        );
+        assert!(self.add_button.is_sensitive());
+        assert!(named(self.detail.upcast_ref(), "edit-entry").is_some());
+        let entry_status = self
+            .entries
+            .row_at_index(0)
+            .unwrap()
+            .child()
+            .unwrap()
+            .last_child()
+            .unwrap()
+            .last_child()
+            .unwrap()
+            .downcast::<gtk::Label>()
+            .unwrap();
+        assert_eq!(entry_status.text().as_str(), tr("Expired"));
+        self.edit(false);
+        let expiration_editor = self
+            .application
+            .windows()
+            .into_iter()
+            .find(|window| window.widget_name() == "editor-window")
+            .expect("expired entry remains editable");
+        named(expiration_editor.upcast_ref(), "editor-title")
+            .unwrap()
+            .downcast::<gtk::Entry>()
+            .unwrap()
+            .set_text("Synthetic edited expiration");
+        named(expiration_editor.upcast_ref(), "editor-save")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        assert_eq!(
+            self.current_card().unwrap().title,
+            "Synthetic edited expiration"
+        );
+        {
+            let mut state = self.state.borrow_mut();
+            state.filter = Filter::All;
+            state.selected = Some(lifecycle_id.clone());
+        }
+        self.refresh();
         {
             let mut state = self.state.borrow_mut();
             let vault = state.vault.as_mut().unwrap();
@@ -2454,12 +2563,6 @@ impl Ui {
             state.selected = Some(lifecycle_id.clone());
         }
         self.refresh_navigation();
-        let navigation_row = |name: &str| {
-            (0..64)
-                .filter_map(|index| self.navigation.row_at_index(index))
-                .find(|row| row.widget_name() == name)
-                .expect("lifecycle navigation row exists")
-        };
         let archived_row = navigation_row("archived");
         self.navigation.select_row(Some(&archived_row));
         assert!(self.current_card().unwrap().archived);

@@ -106,6 +106,11 @@ their syntax with `msgfmt --check`.
   enter the master password locally.
 - **Edit:** select an entry, then choose **Edit**, double-click or press
   Ctrl+E; **Save** updates the same encrypted entry and creates a backup.
+- **Expiration:** choose **Expiring** in the sidebar to see active entries
+  already expired or expiring within 30 days. The view recognizes `expiry`
+  fields and matching `date` fields, labels each entry's status and sorts by
+  date. Entries are not archived or deleted, and remain editable in place.
+  When several valid expiry fields exist, the latest date is used.
 - **Generator:** press Ctrl+G or choose **Generate** beside a password field.
   Four modes, adjustable length and explicit application. By default,
   “Memorable” uses six random English words from the EFF word list.
