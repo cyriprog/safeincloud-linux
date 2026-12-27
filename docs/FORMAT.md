@@ -41,10 +41,184 @@ and rejects other values instead of copying the official catch-all dispatch.
 Unicode cases are tested with independently constructed envelopes, but not yet
 against a Unicode vault created by a running official client.
 
-## XML subset displayed
+## XML interpreted by this application
 
-The GTK interface displays direct `<card>` children excluding `template="true"` and
-`deleted="true"`. It displays title, ID, direct `<field>` names/types/text, and
-`<notes>`. Attachments, record merging, ghosts, and newer features are not
-implemented. The editor preserves unknown elements and attributes when saving;
-their semantics and complete official-client roundtrips are not established.
+The XML is UTF-8 and has one unnamespaced `<database>` document element. The
+reader does not require a version attribute or select an XML schema version.
+The following describes the current implementation, not a complete vendor
+specification. The [indicative XSD](safeincloud-xml.xsd) records the known names
+while allowing unknown content.
+
+| Location | Read as | Behavior |
+| --- | --- | --- |
+| `database/card` | Entry | Direct children only; excluded from the visible list when `template` or `deleted` is `true`. |
+| `card/@id`, `card/@title` | ID, title | Missing attributes become empty strings. The ID is used to select and edit the entry. |
+| `card/@star` | Favorite | True only when the value equals `true`, ignoring ASCII case; all other values are false. The same rule applies to `template` and `deleted`. |
+| `card/field` | Field | Every direct child is read in document order. `@name` and `@type` default to empty strings; leading text is the value. |
+| `card/notes` | Notes | Leading text of the first direct `notes` child; missing notes become empty. |
+| `database/label` | Label | Direct children only; labels marked `deleted="true"` are excluded. `@id` and `@name` default to empty strings. |
+| `card/label_id` | Label membership | Leading text of every direct child is compared with label IDs. |
+
+Only unprefixed elements without a namespace are recognized as the names above.
+Leading text means text and CDATA before the first child element, concatenated;
+comments and processing instructions do not contribute. Text after the first
+child element is not included in the displayed field, note or label ID.
+
+The detail view initially shows field values of type `login`, `email`, `website`
+or `url`, ignoring case; other types, including `password`, `pin`, `secret` and
+unknown types, are initially hidden. A `password` field also receives a strength
+estimate. The editor has its own visibility behavior. Types are otherwise
+preserved as strings; this is not an exhaustive list of vendor field types.
+
+For example, this is fictional data:
+
+```xml
+<database>
+  <label id="7" name="Work"/>
+  <card id="42" title="Example" star="true">
+    <field name="Login" type="login">user@example.test</field>
+    <field name="Password" type="password">example-only</field>
+    <label_id>7</label_id>
+    <notes>Example note</notes>
+  </card>
+</database>
+```
+
+Unknown elements, namespaced extensions, attributes, comments and processing
+instructions are retained when editing, rather than interpreted as known
+content. Attachments, record merging, ghosts, history semantics and newer
+features are not implemented. Serialization does not preserve lexical details
+such as quote styles or CDATA boundaries, and a complete official-client
+roundtrip is not established; see [WRITING.md](WRITING.md).
+
+### Observations from the Windows client
+
+The following describes the .NET IL of the Windows executable identified in
+[Field history](#field-history), not a complete vendor specification or a list
+of features implemented by this Linux client. Ghidra located the methods, but
+its x86 decompilation is not reliable for this managed executable; the method
+bodies were inspected as .NET IL.
+
+The two envelope strategies described above are not evidence of two XML schema
+versions. The inspected `XDatabase.Parse` expects an unnamespaced `<database>`
+root. The Windows client has two XML export paths, both using that root and
+`XDatabase.Export`:
+
+- A full-database export serializes the current XML document.
+- A selected-cards export creates a new document containing the selected cards
+  and the corresponding labels found in the label list. It does not establish
+  that every other root item is included.
+
+These are different export scopes, not demonstrated distinct XML formats.
+The inspected Windows export methods serialize the document without redaction;
+treat their output as sensitive plaintext. External files may be referenced
+rather than included.
+
+The getters in the inspected executable recognize at least:
+
+| Location | Observed Windows interpretation |
+| --- | --- |
+| Root item `@id`, `@time_stamp`, `@first_stamp`, `@prev_stamp` | `XItem` reads an integer ID and integer timestamps. A zero or missing `first_stamp` falls back to `prev_stamp`, then `time_stamp`. |
+| `card/@type`, `@title`, `@symbol`, `@color` | Strings defaulting respectively to `card`, empty, `default` and `gray`. |
+| `card/@star`, `@template`, `@deleted`, `@archived` | Boolean flags defaulting to false. The inspected boolean reader recognizes the exact string `true`. |
+| `card/@template_id`, `@autofill` | An integer template ID, defaulting to zero, and an autofill setting: absent or empty is unspecified; `on` is true, other nonempty values false. |
+| `card/field`, `image`, `file`, `label_id`, `notes`, `custom_icon` | Direct children. The first notes and custom icon are read; fields, images, files and label IDs are collections. Label IDs are integers; zero, invalid and duplicate values are omitted by the Windows getter. |
+| `field/@name`, `@type`, `@password`, `@autofill`, `@score`, `@history` | Name defaults to empty and type to `text`. When `password="true"`, Windows treats the field as type `password` regardless of `type`. Autofill and score are field metadata; history is described below. |
+| `label/@name`, `@type`, `@color`, `@pin_to_top` | Strings defaulting to empty and a boolean pin flag defaulting to false. |
+| `card/image`, `card/custom_icon`, `card/file` | Image and icon values are read as Base64 bytes. An inline file has a `name` attribute and is read as Base64 followed by zlib decompression; files can instead have external references. This does not describe the external file format. |
+
+`XField` recognizes types including `text`, `password`, `pin`, `secret`,
+`binary`, `login`, `application`, `email`, `number`, `one_time_password`,
+`expiry` and `date`; other types may exist. Its `IsHidden` getter identifies
+password, PIN and secret fields. For a `text` field, Windows also infers an
+email, website or phone value type in some cases.
+
+**Linux visibility difference:** the current Linux reader uses `type` but does
+not interpret `password="true"`. A field marked `password="true"` and
+`type="login"`, `email`, `website` or `url` is consequently visible initially
+in the detail view, even though Windows treats it as a password.
+
+Windows reads an element's string value through `XElement.Value`, whereas this
+Linux reader displays only leading text before the first child element. The
+Windows observations above do not establish which elements or attributes are
+mandatory, all valid values, or compatibility with other client versions.
+
+### Field history
+
+`history` can contain previous field data, including old passwords and other
+secrets. It is distinct from the current field value. In observed files, a
+field's `history` **attribute** contains a JSON object whose keys and values
+are strings. The keys are decimal numbers, and values can be empty.
+
+For example, the following field is entirely fictional:
+
+```xml
+<field name="Password" type="password" history="{&#xD;&#xA;  &quot;1700000000000&quot;: &quot;&quot;,&#xD;&#xA;  &quot;1700000060000&quot;: &quot;old\\value&amp;example&quot;&#xD;&#xA;}">current-example</field>
+```
+
+First decode the XML attribute, then parse the resulting JSON:
+
+```json
+{
+  "1700000000000": "",
+  "1700000060000": "old\\value&example"
+}
+```
+
+XML character references encode the line breaks, quotes and ampersand; JSON
+escaping encodes the backslash in the old value. The decoded old value contains
+one backslash. The field's text, `current-example`, is its current value, not
+part of the history object.
+
+In a controlled test with SafeInCloud Android 27.18.22, a password was set and
+then changed. Its history contained an empty string at `1798330316019`
+(2026-12-27 01:11:56 CET) and a nonempty string, different from the current
+password, at `1798330391104` (01:13:11 CET). These Unix-millisecond timestamps
+are consistent with the reported times of the two changes and suggest that a
+key records when the corresponding previous value was replaced. A login field
+in the same test also had a history entry with an empty value. Android was also
+observed to display and allow deletion of field history.
+
+Inspection of the .NET IL in a Windows `SafeInCloud.exe` (SHA-256
+`d654b65740161ea1455730a419709301eae70562be1a1134129d727a92c5d9b0`)
+provides further evidence:
+
+- `XHistory` parses the attribute as a JSON object. If parsing fails, the
+  exception is logged and an empty object is used.
+- The history-aware `XField.Builder.SetValue` adds the old value when it differs
+  from the new one. The examined password-update paths supply the replacement
+  time as Unix milliseconds in UTC. Another `SetValue` overload does not update
+  history, so not every change necessarily follows the history-aware path.
+- `XHistory.Put` leaves an existing entry unchanged if its key already exists.
+  The insertion method examined does not impose a retention limit.
+- `XHistory.Values` sorts numeric keys in descending order and excludes null or
+  empty values from the displayed list. The history remains removable through
+  the Windows interface.
+
+The Android test is consistent with these findings, but does not independently
+establish every internal rule. The Windows findings apply to the inspected
+executable and may not apply to other versions. macOS and iOS have not been
+verified.
+
+This client treats the `history` attribute as opaque: it retains it when
+editing a retained field but does not display, interpret, recalculate or
+update it. Removing a field also removes its history. The application reads
+only the leading text of a field for display; nested `<history>` elements, if
+present, do not contribute to that value. Their vendor representation has not
+been established and is also treated as opaque; the
+[indicative XSD](safeincloud-xml.xsd) leaves their structure open.
+
+### Parser and schema limits
+
+The encrypted file is limited to 32 MiB and the decompressed XML to 64 MiB.
+The XML parser rejects DTDs and entity declarations, more than 250,000 elements,
+and nesting deeper than 128 levels. It checks well-formedness and the root name,
+but does **not** validate against the XSD.
+
+The XSD is deliberately permissive: known attributes are optional strings and
+wildcards admit extensions, mixed content and arbitrary ordering. Its global
+declarations also allow known names such as `<card>` as a document root in an
+XSD validator, although the application requires `<database>`. It does not
+enforce resource limits or the UI's direct-child and leading-text rules. A
+successful schema validation therefore neither proves that the application
+will accept a file nor that it will display all its content.
