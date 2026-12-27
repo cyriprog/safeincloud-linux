@@ -74,21 +74,45 @@ struct Response {
     body: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
+enum BodyKind {
+    Page,
+    Icon,
+}
+
+fn read_body(reader: impl Read, content_length: Option<u64>, kind: BodyKind) -> Result<Vec<u8>> {
+    if matches!(kind, BodyKind::Icon)
+        && content_length.is_some_and(|length| length > MAX_BYTES as u64)
+    {
+        bail!("The website icon exceeds the size limit.");
+    }
+    let limit = MAX_BYTES as u64 + u64::from(matches!(kind, BodyKind::Icon));
+    let mut body = Vec::new();
+    reader
+        .take(limit)
+        .read_to_end(&mut body)
+        .map_err(|_| anyhow::anyhow!("The website icon could not be loaded."))?;
+    if body.len() > MAX_BYTES {
+        bail!("The website icon exceeds the size limit.");
+    }
+    Ok(body)
+}
+
 // Small transport seam permits complete workflow tests without network contacts.
 trait Transport {
-    fn get(&mut self, url: &Url, timeout: Duration) -> Result<Response>;
+    fn get(&mut self, url: &Url, timeout: Duration, kind: BodyKind) -> Result<Response>;
 }
 struct HttpTransport {
     client: Client,
 }
 impl Transport for HttpTransport {
-    fn get(&mut self, url: &Url, timeout: Duration) -> Result<Response> {
-        let mut response = self
+    fn get(&mut self, url: &Url, timeout: Duration, kind: BodyKind) -> Result<Response> {
+        let response = self
             .client
             .get(url.clone())
             .timeout(timeout)
             .send()
-            .map_err(|_| anyhow::anyhow!("Das Website-Symbol konnte nicht geladen werden."))?;
+            .map_err(|_| anyhow::anyhow!("The website icon could not be loaded."))?;
         let status = response.status().as_u16();
         let location = response
             .headers()
@@ -110,21 +134,8 @@ impl Transport for HttpTransport {
                 body: Vec::new(),
             });
         }
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_BYTES as u64)
-        {
-            bail!("Das Website-Symbol überschreitet die Größenbegrenzung.");
-        }
-        let mut body = Vec::new();
-        response
-            .by_ref()
-            .take(MAX_BYTES as u64 + 1)
-            .read_to_end(&mut body)
-            .map_err(|_| anyhow::anyhow!("Das Website-Symbol konnte nicht geladen werden."))?;
-        if body.len() > MAX_BYTES {
-            bail!("Das Website-Symbol überschreitet die Größenbegrenzung.");
-        }
+        let content_length = response.content_length();
+        let body = read_body(response, content_length, kind)?;
         Ok(Response {
             status,
             location,
@@ -139,33 +150,34 @@ fn request(
     url: Url,
     deadline: Instant,
     redirects: &mut usize,
+    kind: BodyKind,
 ) -> Result<(Url, Response)> {
-    let mut current = safe_url(url).ok_or_else(|| anyhow::anyhow!("Ungültige Symbol-Adresse."))?;
+    let mut current = safe_url(url).ok_or_else(|| anyhow::anyhow!("Invalid icon URL."))?;
     loop {
         let remaining = deadline
             .checked_duration_since(Instant::now())
             .filter(|d| !d.is_zero())
-            .ok_or_else(|| anyhow::anyhow!("Zeitlimit beim Laden des Website-Symbols."))?;
-        let response = transport.get(&current, remaining)?;
+            .ok_or_else(|| anyhow::anyhow!("Timed out while loading the website icon."))?;
+        let response = transport.get(&current, remaining, kind)?;
         if Instant::now() >= deadline {
-            bail!("Zeitlimit beim Laden des Website-Symbols.");
+            bail!("Timed out while loading the website icon.");
         }
         if (300..400).contains(&response.status) {
             if *redirects >= MAX_REDIRECTS {
-                bail!("Zu viele Weiterleitungen für das Website-Symbol.");
+                bail!("Too many redirects for the website icon.");
             }
             let target = response
                 .location
                 .as_deref()
                 .and_then(|s| current.join(s).ok())
                 .and_then(safe_url)
-                .ok_or_else(|| anyhow::anyhow!("Ungültige Symbol-Weiterleitung."))?;
+                .ok_or_else(|| anyhow::anyhow!("Invalid icon redirect."))?;
             *redirects += 1;
             current = target;
         } else if (200..300).contains(&response.status) && response.body.len() <= MAX_BYTES {
             return Ok((current, response));
         } else {
-            bail!("Das Website-Symbol ist nicht verfügbar.");
+            bail!("The website icon is unavailable.");
         }
     }
 }
@@ -241,8 +253,7 @@ fn icon_links(html: &[u8], base: &Url) -> Vec<Url> {
 /// are sanitized, and neither errors nor caches retain the input URL.
 pub fn fetch(origin: &str) -> Result<Vec<u8>> {
     let deadline = Instant::now() + TOTAL_TIMEOUT;
-    let origin =
-        website_origin(origin).ok_or_else(|| anyhow::anyhow!("Ungültige Website-Adresse."))?;
+    let origin = website_origin(origin).ok_or_else(|| anyhow::anyhow!("Invalid website URL."))?;
     let client = Client::builder()
         .https_only(true)
         .redirect(Policy::none())
@@ -253,26 +264,39 @@ pub fn fetch(origin: &str) -> Result<Vec<u8>> {
         .pool_max_idle_per_host(0)
         .user_agent("SafeInCloud-Linux")
         .build()
-        .map_err(|_| anyhow::anyhow!("Der Symbolabruf konnte nicht gestartet werden."))?;
+        .map_err(|_| anyhow::anyhow!("Could not start fetching the website icon."))?;
     fetch_with(&origin, &mut HttpTransport { client }, deadline)
 }
 
 fn fetch_with(origin: &str, transport: &mut impl Transport, deadline: Instant) -> Result<Vec<u8>> {
-    let base = Url::parse(origin).map_err(|_| anyhow::anyhow!("Ungültige Website-Adresse."))?;
+    let base = Url::parse(origin).map_err(|_| anyhow::anyhow!("Invalid website URL."))?;
     let mut redirects = 0;
     if let Ok((_, response)) = request(
         transport,
         base.join("/favicon.ico")?,
         deadline,
         &mut redirects,
+        BodyKind::Icon,
     ) {
         if raster(&response) && Instant::now() < deadline {
             return Ok(response.body);
         }
     }
-    let (page_url, response) = request(transport, base.join("/")?, deadline, &mut redirects)?;
+    let (page_url, response) = request(
+        transport,
+        base.join("/")?,
+        deadline,
+        &mut redirects,
+        BodyKind::Page,
+    )?;
     for candidate in icon_links(&response.body, &page_url) {
-        if let Ok((_, response)) = request(transport, candidate, deadline, &mut redirects) {
+        if let Ok((_, response)) = request(
+            transport,
+            candidate,
+            deadline,
+            &mut redirects,
+            BodyKind::Icon,
+        ) {
             if raster(&response) && Instant::now() < deadline {
                 return Ok(response.body);
             }
@@ -281,7 +305,7 @@ fn fetch_with(origin: &str, transport: &mut impl Transport, deadline: Instant) -
             break;
         }
     }
-    bail!("Kein verwendbares Website-Symbol gefunden.")
+    bail!("No usable website icon found.")
 }
 
 #[cfg(test)]
@@ -293,12 +317,17 @@ mod tests {
         urls: Vec<String>,
     }
     impl Transport for Fake {
-        fn get(&mut self, url: &Url, timeout: Duration) -> Result<Response> {
+        fn get(&mut self, url: &Url, timeout: Duration, kind: BodyKind) -> Result<Response> {
             assert!(timeout <= TOTAL_TIMEOUT);
             self.urls.push(url.to_string());
-            self.replies
+            let mut response = self
+                .replies
                 .pop_front()
-                .ok_or_else(|| anyhow::anyhow!("Keine Testantwort."))
+                .ok_or_else(|| anyhow::anyhow!("No test response."))?;
+            if (200..300).contains(&response.status) {
+                response.body = read_body(response.body.as_slice(), None, kind)?;
+            }
+            Ok(response)
         }
     }
     fn response(status: u16, content_type: &str, body: &[u8]) -> Response {
@@ -382,6 +411,73 @@ mod tests {
                 "https://example.com/not-obviously-svg",
                 "https://cdn.example.com/icon.png"
             ]
+        );
+    }
+    #[test]
+    fn large_redirected_page_finds_icon_within_bounded_prefix() {
+        let mut buffer = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(1, 1)
+            .write_to(&mut buffer, image::ImageFormat::Png)
+            .unwrap();
+        let png = buffer.into_inner();
+        let mut html = b"<html><head>".to_vec();
+        html.extend(vec![b' '; 265_000]);
+        html.extend(b"<link rel='icon' href='/icon.png'>");
+        html.resize(MAX_BYTES + 100, b' ');
+        let mut icon_redirect = response(302, "", b"");
+        icon_redirect.location = Some("https://app.example.com/favicon.ico".into());
+        let mut page_redirect = response(302, "", b"");
+        page_redirect.location = Some("https://www.example.com/".into());
+        let (result, fake) = run(vec![
+            icon_redirect,
+            response(404, "", b""),
+            page_redirect,
+            response(200, "text/html", &html),
+            response(200, "image/png", &png),
+        ]);
+        assert_eq!(result.unwrap(), png);
+        assert_eq!(
+            fake.urls,
+            vec![
+                "https://example.com/favicon.ico",
+                "https://app.example.com/favicon.ico",
+                "https://example.com/",
+                "https://www.example.com/",
+                "https://www.example.com/icon.png",
+            ]
+        );
+    }
+    #[test]
+    fn page_prefix_and_image_size_limits_apply_with_or_without_length() {
+        let mut html = vec![b' '; MAX_BYTES];
+        html.extend(b"<link rel='icon' href='/too-late.png'>");
+        for length in [None, Some(html.len() as u64)] {
+            let mut reader = std::io::Cursor::new(&html);
+            let prefix = read_body(&mut reader, length, BodyKind::Page).unwrap();
+            assert_eq!(prefix.len(), MAX_BYTES);
+            assert_eq!(reader.position(), MAX_BYTES as u64);
+            assert!(icon_links(&prefix, &Url::parse("https://example.com/").unwrap()).is_empty());
+        }
+        let (result, fake) = run(vec![
+            response(404, "", b""),
+            response(200, "text/html", &html),
+        ]);
+        assert!(result.is_err());
+        assert_eq!(fake.urls.len(), 2);
+
+        let oversized = vec![0; MAX_BYTES + 1];
+        for length in [None, Some(oversized.len() as u64)] {
+            assert!(read_body(oversized.as_slice(), length, BodyKind::Icon).is_err());
+        }
+        assert_eq!(
+            read_body(
+                &oversized[..MAX_BYTES],
+                Some(MAX_BYTES as u64),
+                BodyKind::Icon
+            )
+            .unwrap()
+            .len(),
+            MAX_BYTES
         );
     }
     #[test]

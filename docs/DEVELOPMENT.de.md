@@ -120,8 +120,10 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
   ausdrücklich nicht bewertet.
 - **Website-Icons:** direkt per HTTPS von der Website und ihren angegebenen
   Bildhosts, ohne zentralen Favicon-Dienst. Gespeicherte URL-Zugangsdaten,
-  Pfade und Abfrageparameter werden nicht weitergegeben. SVG-only-Icons und
-  nicht erreichbare Websites behalten den Buchstaben als Platzhalter.
+  Pfade und Abfrageparameter werden nicht weitergegeben. Nur die ersten 512 KiB
+  einer Seite werden nach Icon-Links durchsucht. SVG-only-Icons und Websites,
+  die nicht erreichbar sind oder den Zugriff verweigern, behalten den
+  Buchstaben als Platzhalter.
 - **Sperren:** Strg+L, **Sperren** oder fünf Minuten ohne Eingabe. Die Anwendung
   ersetzt den gesamten Sitzungsprozess, auch laufende Netzwerkarbeit. Ausstehende
   Änderungen werden ausschließlich als verschlüsselte Wiederherstellung über

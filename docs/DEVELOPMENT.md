@@ -119,8 +119,9 @@ their syntax with `msgfmt --check`.
   not assessed.
 - **Website icons:** fetched directly over HTTPS from the website and its
   declared image hosts, without a central favicon service. Stored URL
-  credentials, paths and query parameters are not transmitted. SVG-only icons
-  and unreachable websites retain the letter placeholder.
+  credentials, paths and query parameters are not transmitted. Only the first
+  512 KiB of a page are searched for icon links. SVG-only icons and websites
+  that are unreachable or refuse access retain the letter placeholder.
 - **Lock:** Ctrl+L, **Lock**, or five minutes without input. The application
   replaces the entire session process, including ongoing network work. Pending
   changes are transferred only as encrypted recovery via an anonymous file
