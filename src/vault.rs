@@ -25,6 +25,11 @@ use xml::reader::{EventReader, XmlEvent};
 use xmltree::{Element, EmitterConfig, ParserConfig, XMLNode};
 use zeroize::{Zeroize, Zeroizing};
 
+#[path = "vault_merge.rs"]
+mod merge;
+pub(crate) use merge::MergeOutcome;
+pub use merge::{MergeChoice, MergeConflict, MergeItem};
+
 pub const MAX_FILE: usize = 32 * 1024 * 1024;
 pub const MAX_XML: usize = 64 * 1024 * 1024;
 

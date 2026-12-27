@@ -5,12 +5,12 @@ mod theme;
 use crate::Arguments;
 use gtk::{gdk, gio, glib, prelude::*};
 use safeincloud_linux::{
-    drive::{Candidate, Drive, DriveSession},
+    drive::{Candidate, Drive, DriveSession, PendingMerge, SyncResult},
     favicons,
     i18n::{ntr, tr},
     oauth,
     session::{self, Recovery},
-    vault::{self, Card, Field, Vault},
+    vault::{self, Card, Field, MergeChoice, MergeConflict, MergeItem, Vault},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 
 enum Job {
     Unlock(Result<Vault, String>),
-    Sync(Vault, DriveSession, Result<String, String>),
+    Sync(Vault, Box<DriveSession>, Result<SyncResult, String>),
     Discover(Result<Vec<Candidate>, String>),
     Open(Result<DriveSession, String>),
     Icon(String, Option<Vec<u8>>),
@@ -768,11 +768,19 @@ impl Ui {
                     {
                         let mut s = self.state.borrow_mut();
                         s.vault = Some(vault);
-                        s.session = Some(session);
+                        s.session = Some(*session);
                         s.busy = false;
                         s.recovery = None;
                     }
-                    self.status.set_text(&result.unwrap_or_else(|e| e));
+                    match result {
+                        Ok(SyncResult::Completed(message)) => self.status.set_text(&message),
+                        Ok(SyncResult::Conflicts(pending)) => {
+                            self.status
+                                .set_text(&tr("Resolve synchronization conflicts."));
+                            self.show_merge_conflicts(pending);
+                        }
+                        Err(error) => self.status.set_text(&error),
+                    }
                     self.refresh();
                     self.update_source();
                 }
@@ -1500,7 +1508,194 @@ impl Ui {
         std::thread::spawn(move || {
             let (mut vault, mut session) = pair;
             let result = session.sync(&mut vault).map_err(|e| e.to_string());
-            let _ = sender.send(Job::Sync(vault, session, result));
+            let _ = sender.send(Job::Sync(vault, Box::new(session), result));
+        });
+    }
+
+    fn merge_item_view(&self, heading: &str, item: Option<&MergeItem>) -> gtk::Box {
+        let container = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        container.set_hexpand(true);
+        container.append(&text(heading, "section-title"));
+        let Some(item) = item else {
+            container.append(&text(&tr("Item absent"), "muted"));
+            return container;
+        };
+        let kind = match item.kind.as_str() {
+            "card" => tr("Card"),
+            "label" => tr("Label"),
+            "ghost" => tr("Permanently deleted"),
+            _ => tr("Unknown item"),
+        };
+        container.append(&text(&kind, "muted"));
+        if !item.title.is_empty() {
+            let title = text(&item.title, "");
+            title.set_wrap(true);
+            container.append(&title);
+        }
+        if item.archived {
+            container.append(&text(&tr("Archived"), "muted"));
+        }
+        if item.deleted {
+            container.append(&text(&tr("In trash"), "muted"));
+        }
+        for field in &item.fields {
+            container.append(&text(&field.name, "muted"));
+            container.append(&self.merge_secret_view(&field.value));
+        }
+        if !item.notes.is_empty() {
+            container.append(&text(&tr("Note"), "muted"));
+            container.append(&self.merge_secret_view(&item.notes));
+        }
+        container
+    }
+
+    fn merge_secret_view(&self, value: &str) -> gtk::Box {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let label = text("••••••••", "");
+        label.set_hexpand(true);
+        label.set_wrap(true);
+        let toggle = gtk::ToggleButton::with_label(&tr("Show"));
+        let secret = Zeroizing::new(value.to_owned());
+        let shown = label.clone();
+        toggle.connect_toggled(move |button| {
+            shown.set_text(if button.is_active() {
+                &secret
+            } else {
+                "••••••••"
+            });
+            button.set_label(&if button.is_active() {
+                tr("Hide")
+            } else {
+                tr("Show")
+            });
+        });
+        row.append(&label);
+        row.append(&toggle);
+        row
+    }
+
+    fn show_merge_conflicts(&self, pending: PendingMerge) {
+        let guard = self.guard();
+        if !guard() {
+            return;
+        }
+        let conflicts = pending.conflicts.clone();
+        let pending = RefCell::new(Some(pending));
+        let weak = self.weak.borrow().clone();
+        let dialog = self.merge_conflict_dialog(&conflicts, guard, move |choices| {
+            if let (Some(ui), Some(pending)) = (weak.upgrade(), pending.borrow_mut().take()) {
+                ui.resolve_merge(pending, choices);
+            }
+        });
+        dialog.present();
+    }
+
+    fn merge_conflict_dialog(
+        &self,
+        conflicts: &[MergeConflict],
+        guard: dialogs::Guard,
+        apply: impl Fn(HashMap<String, MergeChoice>) + 'static,
+    ) -> gtk::Dialog {
+        let dialog = gtk::Dialog::builder()
+            .transient_for(&self.window)
+            .modal(true)
+            .title(tr("Resolve synchronization conflicts"))
+            .default_width(850)
+            .default_height(600)
+            .build();
+        dialog.set_widget_name("merge-conflicts");
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Apply choices"), gtk::ResponseType::Accept);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
+        content.set_margin_start(20);
+        content.set_margin_end(20);
+        content.set_margin_top(20);
+        content.set_margin_bottom(20);
+        let info = text(
+            &tr("Choose a complete version for each conflict. The other version, including any undisplayed data, remains only in an encrypted backup."),
+            "muted",
+        );
+        info.set_wrap(true);
+        content.append(&info);
+        let mut selectors = Vec::new();
+        for conflict in conflicts {
+            let group = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            group.add_css_class("card");
+            group.append(&text(
+                &format!("{} {}", tr("Item ID:"), conflict.id),
+                "muted",
+            ));
+            let versions = gtk::Box::new(gtk::Orientation::Horizontal, 20);
+            versions.append(&self.merge_item_view(&tr("Local version"), conflict.local.as_ref()));
+            versions.append(&self.merge_item_view(&tr("Drive version"), conflict.remote.as_ref()));
+            group.append(&versions);
+            let selection = gtk::DropDown::from_strings(&[
+                &tr("Choose a version"),
+                &tr("Keep local version"),
+                &tr("Keep Drive version"),
+            ]);
+            selection.set_widget_name(&format!("merge-choice-{}", conflict.id));
+            group.append(&selection);
+            selectors.push((conflict.id.clone(), selection));
+            content.append(&group);
+        }
+        let warning = text("", "muted");
+        warning.set_widget_name("merge-warning");
+        warning.set_wrap(true);
+        content.append(&warning);
+        let scroll = gtk::ScrolledWindow::builder()
+            .vexpand(true)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&content)
+            .build();
+        dialog.content_area().append(&scroll);
+        dialog.connect_response(move |dialog, response| {
+            if response != gtk::ResponseType::Accept || !guard() {
+                dialog.close();
+                return;
+            }
+            let mut choices = HashMap::new();
+            for (id, selector) in &selectors {
+                let choice = match selector.selected() {
+                    1 => MergeChoice::Local,
+                    2 => MergeChoice::Remote,
+                    _ => {
+                        warning.set_text(&tr("Choose a version for every conflict."));
+                        return;
+                    }
+                };
+                choices.insert(id.clone(), choice);
+            }
+            dialog.close();
+            apply(choices);
+        });
+        dialog
+    }
+
+    fn resolve_merge(&self, pending: PendingMerge, choices: HashMap<String, MergeChoice>) {
+        let pair = {
+            let mut state = self.state.borrow_mut();
+            if !state.unlocked || state.busy {
+                return;
+            }
+            if state.vault.is_none() || state.session.is_none() {
+                self.status.set_text(&tr("The vault is not available."));
+                return;
+            }
+            let vault = state.vault.take().unwrap();
+            let session = state.session.take().unwrap();
+            state.busy = true;
+            (vault, session)
+        };
+        self.status.set_text(&tr("Synchronizing Drive…"));
+        self.update_source();
+        let sender = self.sender.clone();
+        std::thread::spawn(move || {
+            let (mut vault, mut session) = pair;
+            let result = session
+                .resolve_merge(&mut vault, pending, &choices)
+                .map_err(|error| error.to_string());
+            let _ = sender.send(Job::Sync(vault, Box::new(session), result));
         });
     }
 
@@ -2398,6 +2593,90 @@ pub fn run(args: Arguments) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn merge_conflict_values_are_hidden_until_revealed() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.MergeTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let ui = Ui::new(&application, Arguments::default());
+        let row = ui.merge_secret_view("synthetic-conflict-secret");
+        let label = row.first_child().unwrap().downcast::<gtk::Label>().unwrap();
+        let toggle = row
+            .last_child()
+            .unwrap()
+            .downcast::<gtk::ToggleButton>()
+            .unwrap();
+        assert_eq!(label.text().as_str(), "••••••••");
+        toggle.set_active(true);
+        assert_eq!(label.text().as_str(), "synthetic-conflict-secret");
+        toggle.set_active(false);
+        assert_eq!(label.text().as_str(), "••••••••");
+        ui.window.close();
+    }
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn merge_dialog_requires_choices_and_respects_cancellation_and_lock() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.MergeDialogTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let ui = Ui::new(&application, Arguments::default());
+        ui.state.borrow_mut().unlocked = true;
+        let conflicts = [MergeConflict {
+            id: "1".into(),
+            local: None,
+            remote: None,
+        }];
+        let applied = Rc::new(RefCell::new(Vec::new()));
+        let captured = applied.clone();
+        let dialog = ui.merge_conflict_dialog(&conflicts, ui.guard(), move |choices| {
+            captured.borrow_mut().push(choices);
+        });
+        dialog.response(gtk::ResponseType::Accept);
+        let warning = named(dialog.upcast_ref(), "merge-warning")
+            .unwrap()
+            .downcast::<gtk::Label>()
+            .unwrap();
+        assert!(!warning.text().is_empty());
+        assert!(applied.borrow().is_empty());
+        dialog.response(gtk::ResponseType::Cancel);
+        assert!(applied.borrow().is_empty());
+
+        let captured = applied.clone();
+        let dialog = ui.merge_conflict_dialog(&conflicts, ui.guard(), move |choices| {
+            captured.borrow_mut().push(choices);
+        });
+        named(dialog.upcast_ref(), "merge-choice-1")
+            .unwrap()
+            .downcast::<gtk::DropDown>()
+            .unwrap()
+            .set_selected(2);
+        ui.state.borrow_mut().unlocked = false;
+        dialog.response(gtk::ResponseType::Accept);
+        assert!(applied.borrow().is_empty());
+
+        ui.state.borrow_mut().unlocked = true;
+        let captured = applied.clone();
+        let dialog = ui.merge_conflict_dialog(&conflicts, ui.guard(), move |choices| {
+            captured.borrow_mut().push(choices);
+        });
+        named(dialog.upcast_ref(), "merge-choice-1")
+            .unwrap()
+            .downcast::<gtk::DropDown>()
+            .unwrap()
+            .set_selected(2);
+        dialog.response(gtk::ResponseType::Accept);
+        assert_eq!(applied.borrow()[0].get("1"), Some(&MergeChoice::Remote));
+        ui.window.close();
+    }
 
     #[test]
     #[ignore = "requires a graphical display"]

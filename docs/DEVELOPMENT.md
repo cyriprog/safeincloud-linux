@@ -162,8 +162,12 @@ before sharing it, store it securely and delete it when no longer needed. See
 
 Without a file argument, the app opens a known encrypted working copy even
 offline. After unlocking, Drive is checked in the background. Local changes are
-encrypted and saved first; a version conflict results in a visible message and
-no forced overwrite.
+encrypted and saved first. When both sides have changed, experimental
+reconciliation can merge independent changes to existing cards; ambiguous
+changes require an explicit choice, and unsupported cases stop without a
+forced overwrite. The rejected whole-item version remains only in an encrypted
+backup, including data not displayed in the choice dialog. See
+[WRITING.md](WRITING.md#experimental-drive-reconciliation) for the limitations.
 
 For a new sign-in, choose **Connect Google Drive**. If the original file has
 not yet been configured, select the official, locally downloaded
@@ -226,7 +230,8 @@ disappear, and encrypted pending changes require the master password again.
 Drive tests use synthetic responses from a local test server, not real tokens or
 user files.
 
-The Rust port has not been tested writing to a real Drive file. A complete
-round trip of all possible XML features with a running current Windows
-application is still not established; see [WRITING.md](WRITING.md) and
-[FORMAT.md](FORMAT.md).
+Independent Android and Linux card changes have been reconciled on Linux and
+confirmed on Android through a disposable Drive vault. One manual same-card
+conflict resolution was also confirmed on Android. A complete round trip of
+all XML features with official clients remains unverified; see
+[WRITING.md](WRITING.md) and [FORMAT.md](FORMAT.md).

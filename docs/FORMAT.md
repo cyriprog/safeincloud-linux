@@ -93,11 +93,12 @@ For example, this is fictional data:
 
 Unknown elements, namespaced extensions, attributes, comments and processing
 instructions are retained when editing, rather than interpreted as known
-content. Attachments, record merging, ghost reconciliation, history semantics
-and newer features are not implemented. Permanent deletion wipes the removed
+content. Attachment and history semantics and newer features are not
+implemented. Permanent deletion wipes the removed
 card subtree in memory and leaves a `<ghost>` tombstone with the same ID and
-deletion-time `time_stamp`/`first_stamp` values;
-merging ghosts during synchronization is not implemented. Serialization does
+deletion-time `time_stamp`/`first_stamp` values. Experimental synchronization
+selects whole items and requires explicit choices for card/ghost transitions;
+see [WRITING.md](WRITING.md). Serialization does
 not preserve lexical details such as quote styles or CDATA boundaries, and a
 complete official-client roundtrip is not established; see
 [WRITING.md](WRITING.md).
@@ -187,8 +188,9 @@ workflow confirmed by the project owner; they are not a complete vendor
 specification. The Linux client now provides separate ordinary, Archives and
 Trash views and implements these flag transitions. Trash entries are read-only;
 restoring or archiving them clears `deleted`, and permanent deletion leaves a
-same-ID ghost. Permanent deletion and Empty Trash require confirmation. Ghost
-reconciliation and merging during synchronization remain unimplemented.
+same-ID ghost. Permanent deletion and Empty Trash require confirmation.
+Experimental synchronization does not infer a winner for card/ghost
+transitions; see [WRITING.md](WRITING.md).
 
 ### Field history
 

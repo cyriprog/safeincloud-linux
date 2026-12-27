@@ -2,6 +2,7 @@
 use crate::{
     i18n::tr,
     oauth::{atomic_private, private_dir, read_private, xdg_dir, OAuth},
+    vault::{MergeChoice, MergeConflict, MergeOutcome, Vault},
 };
 use anyhow::{anyhow, bail, Result};
 use md5::Md5;
@@ -13,7 +14,7 @@ use reqwest::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -52,6 +53,20 @@ pub struct DriveSession {
     pub etag: Option<String>,
     pub base_digest: [u8; 32],
 }
+
+pub enum SyncResult {
+    Completed(String),
+    Conflicts(PendingMerge),
+}
+
+pub struct PendingMerge {
+    base: Vec<u8>,
+    remote: Vec<u8>,
+    etag: String,
+    local_digest: [u8; 32],
+    pub conflicts: Vec<MergeConflict>,
+}
+
 #[derive(Serialize, Deserialize)]
 struct SyncState {
     id: String,
@@ -468,7 +483,7 @@ impl DriveSession {
             })?,
         )
     }
-    pub fn sync(&mut self, vault: &mut crate::vault::Vault) -> Result<String> {
+    pub fn sync(&mut self, vault: &mut Vault) -> Result<SyncResult> {
         // Save first: any network error, denied write or concurrent remote edit leaves ciphertext recoverable.
         vault.save()?;
         let local = read_private(&self.path, MAX_FILE)
@@ -481,10 +496,26 @@ impl DriveSession {
                 self.etag = Some(latest.etag);
                 self.base_digest = digest(&local);
                 self.persist()?;
-                return Ok("Drive version confirmed. Encrypted copies agree.".into());
+                return Ok(SyncResult::Completed(tr(
+                    "Drive version confirmed. Encrypted copies agree.",
+                )));
             }
             if digest(&local) != self.base_digest {
-                bail!("{}", tr(CONFLICT));
+                let base = self.find_encrypted_baseline()?;
+                let (remote, metadata) = self.drive.download(&self.candidate)?;
+                let outcome = vault.merge_versions(&base, &remote, &HashMap::new())?;
+                return match outcome {
+                    MergeOutcome::Merged(merged) => {
+                        self.save_and_upload_merge(vault, merged, &remote, &metadata.etag)
+                    }
+                    MergeOutcome::Conflicts(conflicts) => Ok(SyncResult::Conflicts(PendingMerge {
+                        base,
+                        remote,
+                        etag: metadata.etag,
+                        local_digest: digest(&local),
+                        conflicts,
+                    })),
+                };
             }
             let (fresh, metadata) = self.drive.download(&self.candidate)?;
             vault.validate_encrypted(&fresh)?;
@@ -496,18 +527,110 @@ impl DriveSession {
             self.etag = Some(metadata.etag);
             self.base_digest = digest(&fresh);
             self.persist()?;
-            return Ok(
-                "Newer Drive version loaded. The previous encrypted copy remains as a backup."
-                    .into(),
-            );
+            return Ok(SyncResult::Completed(tr(
+                "Newer Drive version loaded. The previous encrypted copy remains as a backup.",
+            )));
         }
         if digest(&local) == self.base_digest {
-            return Ok("No local changes. Drive version is unchanged.".into());
+            return Ok(SyncResult::Completed(tr(
+                "No local changes. Drive version is unchanged.",
+            )));
         }
         let etag = self
             .etag
-            .as_deref()
+            .clone()
             .ok_or_else(|| anyhow!("{}", tr("Cloud saving requires a safe Drive file version.")))?;
+        require_etag(&etag)?;
+        self.upload_local(&local, &etag)?;
+        Ok(SyncResult::Completed(tr(
+            "Encrypted database synchronized with Google Drive.",
+        )))
+    }
+
+    fn find_encrypted_baseline(&self) -> Result<Vec<u8>> {
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| anyhow!("{}", tr("Invalid encrypted cache path.")))?;
+        let filename = self
+            .path
+            .file_name()
+            .ok_or_else(|| anyhow!("{}", tr("Invalid encrypted cache path.")))?
+            .to_string_lossy();
+        let prefix = format!("{filename}.backup-");
+        for entry in fs::read_dir(parent)? {
+            let entry = entry?;
+            if !entry.file_name().to_string_lossy().starts_with(&prefix) {
+                continue;
+            }
+            let bytes = read_private(&entry.path(), MAX_FILE)?;
+            if digest(&bytes) == self.base_digest {
+                return Ok(bytes);
+            }
+        }
+        bail!(
+            "{}",
+            tr("The encrypted common baseline is unavailable. Neither version was overwritten.")
+        )
+    }
+
+    pub fn resolve_merge(
+        &mut self,
+        vault: &mut Vault,
+        pending: PendingMerge,
+        choices: &HashMap<String, MergeChoice>,
+    ) -> Result<SyncResult> {
+        let local = read_private(&self.path, MAX_FILE)?;
+        if digest(&local) != pending.local_digest
+            || self.drive.metadata(&self.candidate.id)?.etag != pending.etag
+        {
+            bail!(
+                "{}",
+                tr("The database changed during conflict resolution. Synchronize again.")
+            );
+        }
+        match vault.merge_versions(&pending.base, &pending.remote, choices)? {
+            MergeOutcome::Merged(merged) => {
+                self.save_and_upload_merge(vault, merged, &pending.remote, &pending.etag)
+            }
+            MergeOutcome::Conflicts(_) => bail!("{}", tr("Resolve every conflict before saving.")),
+        }
+    }
+
+    fn save_and_upload_merge(
+        &mut self,
+        vault: &mut Vault,
+        mut merged: Vault,
+        remote: &[u8],
+        remote_etag: &str,
+    ) -> Result<SyncResult> {
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| anyhow!("{}", tr("Invalid encrypted cache path.")))?;
+        let mut backup = tempfile::Builder::new()
+            .prefix("merge-remote-")
+            .suffix(".db")
+            .tempfile_in(parent)?;
+        backup.write_all(remote)?;
+        backup.as_file().sync_all()?;
+        backup
+            .keep()
+            .map_err(|_| anyhow!("{}", tr("Could not retain the encrypted backup.")))?;
+        fs::File::open(parent)?.sync_all()?;
+        merged.save()?;
+        *vault = merged;
+        let local = read_private(&self.path, MAX_FILE)?;
+        if digest(&local) != vault.snapshot_digest() {
+            bail!("{}", tr("The local encrypted database changed during synchronization. It was not overwritten."));
+        }
+        self.upload_local(&local, remote_etag)?;
+        Ok(SyncResult::Completed(tr(
+            "Changes merged and synchronized with Google Drive.",
+        )))
+    }
+
+    fn upload_local(&mut self, local: &[u8], etag: &str) -> Result<()> {
         require_etag(etag)?;
         // Persist a separate recovery copy before the conditional network mutation.
         let mut pending = tempfile::Builder::new()
@@ -518,7 +641,7 @@ impl DriveSession {
                     .parent()
                     .ok_or_else(|| anyhow!("{}", tr("Invalid cache directory.")))?,
             )?;
-        pending.write_all(&local)?;
+        pending.write_all(local)?;
         pending.as_file().sync_all()?;
         let (_file, recovery_path) = pending.keep().map_err(|_| {
             anyhow!(
@@ -526,16 +649,16 @@ impl DriveSession {
                 tr("Could not preserve encrypted upload recovery copy.")
             )
         })?;
-        self.drive.upload(&self.candidate.id, etag, &local)?;
+        self.drive.upload(&self.candidate.id, etag, local)?;
         let confirmed = self.drive.metadata(&self.candidate.id)?;
-        if confirmed.checksum != md5(&local) {
+        if confirmed.checksum != md5(local) {
             bail!("{}", tr("The uploaded Drive version could not be confirmed. The encrypted recovery copy remains saved."));
         }
         self.etag = Some(confirmed.etag);
-        self.base_digest = digest(&local);
+        self.base_digest = digest(local);
         self.persist()?;
         fs::remove_file(recovery_path)?;
-        Ok(tr("Encrypted database synchronized with Google Drive."))
+        Ok(())
     }
 }
 
@@ -682,7 +805,7 @@ mod tests {
         let thread = thread::spawn(move || {
             let mut requests = Vec::new();
             let deadline = Instant::now() + Duration::from_secs(10);
-            for (status, body) in replies {
+            for (status, mut body) in replies {
                 let mut stream = loop {
                     match listener.accept() {
                         Ok((stream, _)) => break stream,
@@ -723,7 +846,17 @@ mod tests {
                         break;
                     }
                 }
+                if status == 0 {
+                    let previous: &Vec<u8> = requests.last().expect("upload precedes confirmation");
+                    let offset = previous
+                        .windows(4)
+                        .position(|value| value == b"\r\n\r\n")
+                        .unwrap()
+                        + 4;
+                    body = metadata("\"merged\"", &previous[offset..]);
+                }
                 requests.push(bytes);
+                let status = if status == 0 { 200 } else { status };
                 write!(
                     stream,
                     "HTTP/1.1 {status} Mock\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -870,7 +1003,7 @@ mod tests {
         let mut session = session(&drive, &original);
         let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
         vault.set_favorite("1", true).unwrap();
-        let error = session.sync(&mut vault).unwrap_err().to_string();
+        let error = session.sync(&mut vault).err().unwrap().to_string();
         assert!(error.contains("not overwritten"));
         assert!(!error.contains("provider payload"));
         assert!(!vault.dirty);
@@ -996,7 +1129,7 @@ mod tests {
         assert_eq!(server.join().unwrap().len(), 1);
     }
     #[test]
-    fn concurrent_remote_and_local_changes_refuse_download_and_upload() {
+    fn network_error_during_merge_preserves_local_edits() {
         let (_dir, drive) = setup();
         let original = encrypted("Original");
         let remote = encrypted("Remote edits");
@@ -1011,6 +1144,322 @@ mod tests {
         assert_eq!(session.base_digest, digest(&original));
         assert_ne!(read_private(&session.path, MAX_FILE).unwrap(), remote);
         assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn independent_changes_merge_and_upload_against_downloaded_etag() {
+        let (_dir, drive) = setup();
+        let original = encrypt(
+            br#"<database><card id="1" title="Local"/><card id="2" title="Original"/></database>"#,
+            "synthetic-password",
+            2,
+        )
+        .unwrap();
+        let remote = encrypt(
+            br#"<database><card id="1" title="Local"/><card id="2" title="Remote"/></database>"#,
+            "synthetic-password",
+            2,
+        )
+        .unwrap();
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+                (200, b"{}".to_vec()),
+                (0, Vec::new()),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.set_favorite("1", true).unwrap();
+        assert!(matches!(
+            session.sync(&mut vault).unwrap(),
+            SyncResult::Completed(_)
+        ));
+        let cards = vault.cards();
+        assert!(cards[0].favorite);
+        assert_eq!(cards[1].title, "Remote");
+        let saved = read_private(&session.path, MAX_FILE).unwrap();
+        assert_eq!(session.base_digest, digest(&saved));
+        assert_eq!(session.etag.as_deref(), Some("\"merged\""));
+        assert!(fs::read_dir(drive.data_directory())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("merge-remote-"))
+            .any(|entry| read_private(&entry.path(), MAX_FILE).unwrap() == remote));
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 6);
+        assert!(String::from_utf8_lossy(&requests[4])
+            .to_ascii_lowercase()
+            .contains("if-match: \"remote\""));
+    }
+
+    #[test]
+    fn conflict_choices_revalidate_remote_and_preserve_both_ciphertexts() {
+        let (_dir, drive) = setup();
+        let original = encrypted("Original");
+        let remote = encrypted("Remote");
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.upsert(Some("1"), "Local", &[], "").unwrap();
+        let SyncResult::Conflicts(pending) = session.sync(&mut vault).unwrap() else {
+            panic!("simultaneous changes must require a selection");
+        };
+        assert_eq!(pending.conflicts.len(), 1);
+        let local = read_private(&session.path, MAX_FILE).unwrap();
+        assert_eq!(server.join().unwrap().len(), 4);
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, b"{}".to_vec()),
+                (0, Vec::new()),
+            ],
+        );
+        session.drive = drive.clone();
+        let choices = [("1".to_string(), MergeChoice::Local)]
+            .into_iter()
+            .collect();
+        assert!(matches!(
+            session
+                .resolve_merge(&mut vault, pending, &choices)
+                .unwrap(),
+            SyncResult::Completed(_)
+        ));
+        assert_eq!(vault.cards()[0].title, "Local");
+        let mut found_local = false;
+        let mut found_remote = false;
+        for entry in fs::read_dir(drive.data_directory()).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name().to_string_lossy().starts_with("vault-")
+                || entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("merge-remote-")
+            {
+                if let Ok(bytes) = read_private(&entry.path(), MAX_FILE) {
+                    found_local |= bytes == local;
+                    found_remote |= bytes == remote;
+                }
+            }
+        }
+        assert!(found_local && found_remote);
+        assert_eq!(server.join().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn stale_manual_resolution_does_not_change_the_local_copy() {
+        let (_dir, drive) = setup();
+        let original = encrypted("Original");
+        let remote = encrypted("Remote");
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.upsert(Some("1"), "Local", &[], "").unwrap();
+        let SyncResult::Conflicts(pending) = session.sync(&mut vault).unwrap() else {
+            panic!("simultaneous changes must require a selection");
+        };
+        let local = read_private(&session.path, MAX_FILE).unwrap();
+        server.join().unwrap();
+        let (drive, server) = serve(drive, vec![(200, metadata("\"newer\"", &remote))]);
+        session.drive = drive;
+        let choices = [("1".to_string(), MergeChoice::Remote)]
+            .into_iter()
+            .collect();
+        assert!(session
+            .resolve_merge(&mut vault, pending, &choices)
+            .is_err());
+        assert_eq!(read_private(&session.path, MAX_FILE).unwrap(), local);
+        assert_eq!(vault.cards()[0].title, "Local");
+        assert_eq!(session.base_digest, digest(&original));
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn incomplete_manual_resolution_does_not_write_or_upload() {
+        let (_dir, drive) = setup();
+        let original = encrypted("Original");
+        let remote = encrypted("Remote");
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.upsert(Some("1"), "Local", &[], "").unwrap();
+        let SyncResult::Conflicts(pending) = session.sync(&mut vault).unwrap() else {
+            panic!("simultaneous changes must require a selection");
+        };
+        let local = read_private(&session.path, MAX_FILE).unwrap();
+        server.join().unwrap();
+        let (drive, server) = serve(drive, vec![(200, metadata("\"remote\"", &remote))]);
+        session.drive = drive;
+        assert!(session
+            .resolve_merge(&mut vault, pending, &HashMap::new())
+            .is_err());
+        assert_eq!(read_private(&session.path, MAX_FILE).unwrap(), local);
+        assert_eq!(vault.cards()[0].title, "Local");
+        assert_eq!(session.base_digest, digest(&original));
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn local_change_invalidates_manual_resolution_before_network_access() {
+        let (_dir, drive) = setup();
+        let original = encrypted("Original");
+        let remote = encrypted("Remote");
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.upsert(Some("1"), "Local", &[], "").unwrap();
+        let SyncResult::Conflicts(pending) = session.sync(&mut vault).unwrap() else {
+            panic!("simultaneous changes must require a selection");
+        };
+        assert_eq!(server.join().unwrap().len(), 4);
+        let changed = encrypted("External change");
+        atomic_private(&session.path, &changed).unwrap();
+        let choices = [("1".to_string(), MergeChoice::Remote)]
+            .into_iter()
+            .collect();
+        assert!(session
+            .resolve_merge(&mut vault, pending, &choices)
+            .is_err());
+        assert_eq!(read_private(&session.path, MAX_FILE).unwrap(), changed);
+        assert_eq!(session.base_digest, digest(&original));
+    }
+
+    #[test]
+    fn failed_merge_upload_preserves_local_remote_and_old_baseline() {
+        let (_dir, drive) = setup();
+        let original = encrypt(
+            br#"<database><card id="1" title="Local"/><card id="2" title="Original"/></database>"#,
+            "synthetic-password",
+            2,
+        )
+        .unwrap();
+        let remote = encrypt(
+            br#"<database><card id="1" title="Local"/><card id="2" title="Remote"/></database>"#,
+            "synthetic-password",
+            2,
+        )
+        .unwrap();
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+                (412, b"{}".to_vec()),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.set_favorite("1", true).unwrap();
+        vault.save().unwrap();
+        let local = read_private(&session.path, MAX_FILE).unwrap();
+        assert!(session.sync(&mut vault).is_err());
+        assert_eq!(session.base_digest, digest(&original));
+        assert_eq!(session.etag.as_deref(), Some("\"base\""));
+        assert!(vault.cards()[0].favorite);
+        assert_eq!(vault.cards()[1].title, "Remote");
+        let saved = read_private(&session.path, MAX_FILE).unwrap();
+        let reopened = Vault::from_encrypted(&session.path, &saved, "synthetic-password").unwrap();
+        assert_eq!(reopened.cards()[1].title, "Remote");
+        let mut found_local = false;
+        let mut found_remote = false;
+        for entry in fs::read_dir(drive.data_directory()).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name().to_string_lossy().starts_with("vault-")
+                || entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("merge-remote-")
+            {
+                let bytes = read_private(&entry.path(), MAX_FILE).unwrap();
+                found_local |= bytes == local;
+                found_remote |= bytes == remote;
+            }
+        }
+        assert!(found_local && found_remote);
+        assert_eq!(server.join().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn missing_common_baseline_never_overwrites_either_side() {
+        let (_dir, drive) = setup();
+        let original = encrypted("Original");
+        let local = encrypted("Local");
+        let remote = encrypted("Remote");
+        let (drive, server) = serve(drive, vec![(200, metadata("\"remote\"", &remote))]);
+        let mut session = session(&drive, &original);
+        atomic_private(&session.path, &local).unwrap();
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        assert!(session.sync(&mut vault).is_err());
+        assert_eq!(read_private(&session.path, MAX_FILE).unwrap(), local);
+        assert_eq!(session.base_digest, digest(&original));
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn merge_rejects_remote_with_incompatible_password() {
+        let (_dir, drive) = setup();
+        let original = encrypted("Original");
+        let remote = encrypt(b"<database/>", "another-synthetic-password", 2).unwrap();
+        let (drive, server) = serve(
+            drive,
+            vec![
+                (200, metadata("\"remote\"", &remote)),
+                (200, metadata("\"remote\"", &remote)),
+                (200, remote.clone()),
+                (200, metadata("\"remote\"", &remote)),
+            ],
+        );
+        let mut session = session(&drive, &original);
+        let mut vault = Vault::open(&session.path, "synthetic-password").unwrap();
+        vault.upsert(Some("1"), "Local", &[], "").unwrap();
+        vault.save().unwrap();
+        let local = read_private(&session.path, MAX_FILE).unwrap();
+        assert!(session.sync(&mut vault).is_err());
+        assert_eq!(read_private(&session.path, MAX_FILE).unwrap(), local);
+        assert_eq!(session.base_digest, digest(&original));
+        assert_eq!(server.join().unwrap().len(), 4);
     }
     #[test]
     fn strong_etag_and_ciphertext_bounds_are_required() {

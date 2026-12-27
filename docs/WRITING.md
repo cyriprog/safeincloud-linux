@@ -22,8 +22,7 @@ the ghost receives `time_stamp` and `first_stamp` values at deletion time.
 `empty_trash()` does this for all trashed cards. `archive(card_id)` clears
 `deleted` and sets `archived`; `unarchive(card_id)` clears only `archived`;
 `restore(card_id)` clears only `deleted`. The GTK client keeps Trash entries
-read-only and confirms permanent deletion and Empty Trash. Ghost merging and
-reconciliation during synchronization are not implemented. `dirty` records
+read-only and confirms permanent deletion and Empty Trash. `dirty` records
 pending API mutations.
 
 `encrypted()` returns ciphertext without writing disk. `save()` checks
@@ -44,6 +43,28 @@ descriptor and require the master password again. A background sync is
 dispatched only after the local save succeeds, so lock cannot forward recovery
 with an obsolete disk baseline.
 
+## Experimental Drive reconciliation
+
+When both sides changed, Drive reconciliation requires an encrypted backup
+whose digest matches the last confirmed common version. It compares root
+`card`, `label` and `ghost` elements by positive canonical integer ID.
+Independent changes to existing cards can merge automatically; conflicting
+changes to the same item, new items, physical removals, label changes and
+card/ghost transitions require an explicit choice of the entire local or Drive
+element. The rejected element, including history, attachments and other
+undisplayed data, is not merged into the active result. Both original encrypted
+versions are retained in the vault directory before the result is saved.
+
+Missing baselines, invalid or duplicate IDs, differing encryption strategies
+and database-level opaque changes prevent reconciliation. Structural XML
+comparison is conservative and may report a conflict for equivalent
+serializations. A changed local ciphertext or Drive ETag invalidates a pending
+choice. Upload uses the downloaded ETag and is confirmed against Drive's
+checksum; an error leaves encrypted backups and does not advance the prior
+baseline. A failed upload may leave the merged result as the local working copy.
+These safeguards do not establish compatibility with every official client or
+every XML feature.
+
 ## Compatibility evidence
 
 Focused dnfile/dncil inspection of the official executable fingerprint already
@@ -59,8 +80,8 @@ recorded in RESEARCH.md establishes:
 * `Builder.SetIsDeleted(true)` sets `deleted="true"`; false removes the attribute.
 * `DatabaseAdapter.DeleteCard` calls `AddGhost`, which constructs `<ghost>` with
   the same ID and replaces the item through `PutGhost`. This Linux client
-  mirrors that local tombstone behavior when deleting a trashed card, but does
-  not implement ghost reconciliation or merging during synchronization.
+  mirrors that local tombstone behavior when deleting a trashed card; its
+  experimental synchronization asks for a choice for card/ghost transitions.
 
 IDs are generated as unused positive signed-32-bit integers, checked across all
 root children. Existing IDs are preserved. Unknown XML elements, encrypted
@@ -77,7 +98,9 @@ read and reserialized; no real user vault is used. The Rust migration additional
 reads Unicode fixtures written by the predecessor Python writer, and the
 predecessor reader independently accepts Rust-written strategy-1 and strategy-2
 fixtures; see [fixture notes](../tests/fixtures/README.md). No Go toolchain was available
-for running the separate upstream decryptor. A current official client has NOT
-yet opened a writer-produced disposable vault. Until that independent test is
-performed, local editing is experimental and cloud writes must not be presented
-as production-compatible synchronization.
+for running the separate upstream decryptor. With a disposable Drive vault,
+independent changes to two cards were merged on Linux and confirmed on Android;
+a same-card conflict was also resolved on Linux and confirmed on Android. These
+are limited scenarios, not comprehensive interoperability tests. Local editing
+and synchronization remain experimental and must not be presented as
+production-compatible.
