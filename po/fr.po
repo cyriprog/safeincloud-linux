@@ -709,6 +709,96 @@ msgstr "Toutes les entrées de la corbeille seront supprimées définitivement. 
 msgid "The vault is not available."
 msgstr "Le coffre-fort n’est pas disponible."
 
+msgid "Cannot merge an item with an invalid ID."
+msgstr "Impossible de fusionner un élément dont l’identifiant est invalide."
+
+msgid "Cannot merge duplicate item IDs."
+msgstr "Impossible de fusionner des éléments aux identifiants en double."
+
+msgid "Save changes before merging."
+msgstr "Enregistrez les modifications avant la fusion."
+
+msgid "Cannot merge databases with different encryption strategies."
+msgstr "Impossible de fusionner des bases utilisant des stratégies de chiffrement différentes."
+
+msgid "Cannot automatically merge database-level changes."
+msgstr "Impossible de fusionner automatiquement les modifications propres à la base."
+
+msgid "The conflict selection is no longer valid."
+msgstr "La sélection des conflits n’est plus valide."
+
+msgid "The encrypted common baseline is unavailable. Neither version was overwritten."
+msgstr "La base commune chiffrée est indisponible. Aucune version n’a été écrasée."
+
+msgid "The database changed during conflict resolution. Synchronize again."
+msgstr "La base a changé pendant la résolution des conflits. Synchronisez à nouveau."
+
+msgid "Resolve every conflict before saving."
+msgstr "Résolvez tous les conflits avant d’enregistrer."
+
+msgid "Changes merged and synchronized with Google Drive."
+msgstr "Modifications fusionnées et synchronisées avec Google Drive."
+
+msgid "Drive version confirmed. Encrypted copies agree."
+msgstr "Version Drive confirmée. Les copies chiffrées correspondent."
+
+msgid "Newer Drive version loaded. The previous encrypted copy remains as a backup."
+msgstr "Version Drive plus récente chargée. La copie chiffrée précédente est conservée comme sauvegarde."
+
+msgid "No local changes. Drive version is unchanged."
+msgstr "Aucune modification locale. La version Drive est inchangée."
+
+msgid "Resolve synchronization conflicts."
+msgstr "Résolvez les conflits de synchronisation."
+
+msgid "Resolve synchronization conflicts"
+msgstr "Résoudre les conflits de synchronisation"
+
+msgid "Item absent"
+msgstr "Élément absent"
+
+msgid "Card"
+msgstr "Carte"
+
+msgid "Permanently deleted"
+msgstr "Supprimé définitivement"
+
+msgid "Unknown item"
+msgstr "Élément inconnu"
+
+msgid "Archived"
+msgstr "Archivé"
+
+msgid "In trash"
+msgstr "Dans la corbeille"
+
+msgid "Apply choices"
+msgstr "Appliquer les choix"
+
+msgid "Choose a complete version for each conflict. The other version, including any undisplayed data, remains only in an encrypted backup."
+msgstr "Choisissez une version complète pour chaque conflit. L’autre version, y compris les données non affichées, ne sera conservée que dans une sauvegarde chiffrée."
+
+msgid "Item ID:"
+msgstr "Identifiant :"
+
+msgid "Local version"
+msgstr "Version locale"
+
+msgid "Drive version"
+msgstr "Version Drive"
+
+msgid "Choose a version"
+msgstr "Choisir une version"
+
+msgid "Keep local version"
+msgstr "Conserver la version locale"
+
+msgid "Keep Drive version"
+msgstr "Conserver la version Drive"
+
+msgid "Choose a version for every conflict."
+msgstr "Choisissez une version pour chaque conflit."
+
 msgid "Delete"
 msgstr "Supprimer"
 
