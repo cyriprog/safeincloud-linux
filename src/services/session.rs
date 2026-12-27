@@ -1,6 +1,6 @@
 //! Replace the entire secret-bearing process on lock. Recovery crosses exec
 //! only as ciphertext in an anonymous file descriptor, never a master key.
-use crate::{drive::DriveSessionState, i18n::tr, vault::Vault};
+use crate::{services::i18n::tr, sync::drive::DriveSessionState, vault::Vault};
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};

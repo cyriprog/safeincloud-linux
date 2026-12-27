@@ -23,6 +23,22 @@ Interoperabilitätsreferenz für die Google-Anmeldung. Sie ist kein Bestandteil
 der Linux-Oberfläche und wird nicht mitgeliefert. Der Hintergrund ist in
 [Google-/Windows-Protokollbeobachtungen](GOOGLE_WINDOWS.md) dokumentiert.
 
+## Quellcodestruktur
+
+- [`src/vault/`](../src/vault/) enthält Tresortypen, Ablaufdaten,
+  Formatverarbeitung, XML, lokale Speicherung, geschwärzten Export und
+  Zusammenführung. Die internen Module ändern das Dateiformat nicht.
+- [`src/sync/`](../src/sync/) bündelt Google-Drive-Suche und Synchronisation,
+  OAuth, den Leser der Windows-Client-Konfiguration und private Speicherhilfen.
+- [`src/services/`](../src/services/) enthält Übersetzungen, Passwortfunktionen,
+  Website-Symbole sowie Prozess- und Sitzungsverwaltung.
+- [`src/ui/`](../src/ui/) implementiert die GTK-Oberfläche;
+  [`src/main.rs`](../src/main.rs) ist der Einstiegspunkt der Anwendung.
+
+Die öffentlichen Bibliothekspfade folgen diesen Bereichen:
+`safeincloud_linux::vault`, `safeincloud_linux::sync` und
+`safeincloud_linux::services`.
+
 ## Daten und Lebensdauer
 
 Entschlüsselte Daten werden nur für die geöffnete Sitzung benötigt. Maskierung,

@@ -23,6 +23,21 @@ reference for Google sign-in. It is not part of the Linux interface and is not
 included. The background is documented in the
 [Google/Windows protocol observations](GOOGLE_WINDOWS.md).
 
+## Source layout
+
+- [`src/vault/`](../src/vault/) contains vault types, expiration, format
+  handling, XML, local storage, redacted export and reconciliation. Its
+  internal modules do not change the on-disk format.
+- [`src/sync/`](../src/sync/) groups Google Drive discovery and synchronization,
+  OAuth, the Windows-client configuration reader and private storage helpers.
+- [`src/services/`](../src/services/) holds translations, password utilities,
+  website icons and process/session handling.
+- [`src/ui/`](../src/ui/) implements the GTK interface; [`src/main.rs`](../src/main.rs)
+  is the application entry point.
+
+The public library paths follow these domains: `safeincloud_linux::vault`,
+`safeincloud_linux::sync` and `safeincloud_linux::services`.
+
 ## Data and lifetime
 
 Decrypted data is needed only for the open session. Masking, the clipboard,

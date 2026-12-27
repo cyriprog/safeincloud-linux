@@ -2,8 +2,11 @@ mod ui;
 
 use anyhow::{bail, Result};
 use safeincloud_linux::{
-    i18n::{self, tr},
-    passwords, session, vault,
+    services::{
+        i18n::{self, tr},
+        passwords, session,
+    },
+    vault,
 };
 use std::path::PathBuf;
 

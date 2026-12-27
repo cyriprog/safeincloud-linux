@@ -1,5 +1,5 @@
 use super::{attr, children, flag, known, text, wipe_node, Field, Vault};
-use crate::i18n::tr;
+use crate::services::i18n::tr;
 use anyhow::{bail, ensure, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use xmltree::{Element, XMLNode};

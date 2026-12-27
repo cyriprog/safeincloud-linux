@@ -1,7 +1,7 @@
 //! Synthetic process-replacement probe. Contains no user credentials or vaults.
 use anyhow::{Context, Result};
 use safeincloud_linux::{
-    session::{self, Recovery},
+    services::session::{self, Recovery},
     vault::{encrypt, Field, Vault},
 };
 use std::{

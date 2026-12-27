@@ -1,6 +1,6 @@
 //! Read only the OAuth client initialization in a user-supplied managed assembly.
 //! The executable is parsed as data and is never executed.
-use crate::i18n::tr;
+use crate::services::i18n::tr;
 use anyhow::{bail, Result};
 use dotnetdll::{
     prelude::*,

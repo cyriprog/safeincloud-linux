@@ -5,11 +5,15 @@ mod theme;
 use crate::Arguments;
 use gtk::{gdk, gio, glib, prelude::*};
 use safeincloud_linux::{
-    drive::{Candidate, Drive, DriveSession, PendingMerge, SyncResult},
-    favicons,
-    i18n::{ntr, tr},
-    oauth,
-    session::{self, Recovery},
+    services::{
+        favicons,
+        i18n::{ntr, tr},
+        session::{self, Recovery},
+    },
+    sync::{
+        drive::{Candidate, Drive, DriveSession, PendingMerge, SyncResult},
+        oauth,
+    },
     vault::{self, Card, Field, MergeChoice, MergeConflict, MergeItem, Vault},
 };
 use std::{

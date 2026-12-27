@@ -1,5 +1,5 @@
 //! Local password generation and conservative, pattern-aware strength estimates.
-use crate::i18n::{ntr, tr};
+use crate::services::i18n::{ntr, tr};
 use anyhow::{bail, Result};
 use rand::{rngs::OsRng, RngCore};
 use std::{collections::HashSet, sync::OnceLock};
@@ -62,7 +62,7 @@ fn random_index(rng: &mut impl RngCore, upper: usize) -> Result<usize> {
 fn words() -> Result<&'static [&'static str]> {
     static WORDS: OnceLock<Option<Vec<&'static str>>> = OnceLock::new();
     let words = WORDS.get_or_init(|| {
-        let words: Vec<_> = include_str!("../assets/wordlists/eff_large_wordlist.txt")
+        let words: Vec<_> = include_str!("../../assets/wordlists/eff_large_wordlist.txt")
             .lines()
             .filter_map(|line| line.split_whitespace().nth(1))
             .collect();

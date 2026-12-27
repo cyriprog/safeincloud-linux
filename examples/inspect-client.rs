@@ -1,6 +1,6 @@
 //! Verify a locally supplied compatibility reference without printing its values.
 use anyhow::{Context, Result};
-use safeincloud_linux::{dotnet, session};
+use safeincloud_linux::{services::session, sync::dotnet};
 use std::path::PathBuf;
 
 fn main() -> Result<()> {
