@@ -51,6 +51,8 @@ pub struct Card {
     pub fields: Vec<Field>,
     pub notes: String,
     pub favorite: bool,
+    pub archived: bool,
+    pub deleted: bool,
     pub label_ids: Vec<String>,
 }
 #[derive(Clone)]
@@ -589,7 +591,10 @@ fn redact_node(node: &mut XMLNode, context: ExportContext) {
                             _ => false,
                         }
                         || (matches!(context, ExportContext::Card | ExportContext::Label)
-                            && matches!(name.as_str(), "deleted" | "template" | "star")
+                            && matches!(
+                                name.as_str(),
+                                "archived" | "deleted" | "template" | "star"
+                            )
                             && (value.eq_ignore_ascii_case("true")
                                 || value.eq_ignore_ascii_case("false"))));
                 if !keep {
@@ -727,13 +732,15 @@ impl Vault {
             .find(|e| known(e, "card") && e.attributes.get("id").is_some_and(|value| value == id))
             .ok_or_else(|| anyhow!("{}", tr("Card no longer exists")))
     }
-    pub fn cards(&self) -> Vec<Card> {
+    fn cards_matching(&self, predicate: impl Fn(&Element) -> bool) -> Vec<Card> {
         children(self.root(), "card")
-            .filter(|e| !flag(e, "template") && !flag(e, "deleted"))
+            .filter(|e| predicate(e))
             .map(|e| Card {
                 id: attr(e, "id"),
                 title: attr(e, "title"),
                 favorite: flag(e, "star"),
+                archived: flag(e, "archived"),
+                deleted: flag(e, "deleted"),
                 fields: children(e, "field")
                     .map(|f| Field {
                         name: attr(f, "name"),
@@ -746,6 +753,15 @@ impl Vault {
                 label_ids: children(e, "label_id").map(text).collect(),
             })
             .collect()
+    }
+    pub fn cards(&self) -> Vec<Card> {
+        self.cards_matching(|e| !flag(e, "template") && !flag(e, "deleted") && !flag(e, "archived"))
+    }
+    pub fn archived_cards(&self) -> Vec<Card> {
+        self.cards_matching(|e| !flag(e, "template") && !flag(e, "deleted") && flag(e, "archived"))
+    }
+    pub fn trashed_cards(&self) -> Vec<Card> {
+        self.cards_matching(|e| flag(e, "deleted"))
     }
     pub fn labels(&self) -> Vec<Label> {
         children(self.root(), "label")
@@ -849,9 +865,83 @@ impl Vault {
         Ok(())
     }
     pub fn delete(&mut self, id: &str) -> Result<()> {
+        if flag(self.card_mut(id)?, "deleted") {
+            return self.delete_card_and_add_ghost(id);
+        }
         let card = self.card_mut(id)?;
         card.attributes.insert("deleted".into(), "true".into());
         stamp(card);
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn archive(&mut self, id: &str) -> Result<()> {
+        let card = self.card_mut(id)?;
+        card.attributes.remove("deleted");
+        card.attributes.insert("archived".into(), "true".into());
+        stamp(card);
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn unarchive(&mut self, id: &str) -> Result<()> {
+        let card = self.card_mut(id)?;
+        card.attributes.remove("archived");
+        stamp(card);
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn restore(&mut self, id: &str) -> Result<()> {
+        let card = self.card_mut(id)?;
+        card.attributes.remove("deleted");
+        stamp(card);
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn empty_trash(&mut self) -> Result<usize> {
+        let mut ids: Vec<_> = children(self.root(), "card")
+            .filter(|card| flag(card, "deleted"))
+            .map(|card| attr(card, "id"))
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in &ids {
+            self.delete_card_and_add_ghost(id)?;
+        }
+        Ok(ids.len())
+    }
+    fn delete_card_and_add_ghost(&mut self, id: &str) -> Result<()> {
+        let matches_id = |node: &XMLNode| {
+            node.as_element().is_some_and(|element| {
+                (known(element, "card") || known(element, "ghost"))
+                    && element
+                        .attributes
+                        .get("id")
+                        .is_some_and(|value| value == id)
+            })
+        };
+        let first = self
+            .root()
+            .children
+            .iter()
+            .position(matches_id)
+            .ok_or_else(|| anyhow!("{}", tr("Card no longer exists")))?;
+        let root = self.root_mut();
+        let mut index = 0;
+        let mut insertion = first;
+        while index < root.children.len() {
+            if matches_id(&root.children[index]) {
+                let mut removed = root.children.remove(index);
+                wipe_node(&mut removed);
+                if index < insertion {
+                    insertion -= 1;
+                }
+            } else {
+                index += 1;
+            }
+        }
+        let mut ghost = Element::new("ghost");
+        ghost.attributes.insert("id".into(), id.into());
+        root.children
+            .insert(insertion.min(root.children.len()), XMLNode::Element(ghost));
         self.dirty = true;
         Ok(())
     }

@@ -7,14 +7,23 @@ verification descriptor. It preserves the loaded strategy byte: strategy 1 uses
 the low bytes of UTF-16 code units, strategy 2 UTF-8.
 
 `Vault::open(path, password)` validates/decrypts the input; `cards()` returns
-visible cards. `upsert(card_id, title, fields, notes)` edits a card or creates one
-when `card_id` is `None` and returns its string ID. Fields are Rust `Field` values
-with `name`, `kind` and `value`. Unknown card attributes,
+ordinary non-template, non-archived and non-deleted cards. `archived_cards()`
+returns archived cards that are not deleted or templates, and `trashed_cards()`
+returns all deleted cards. `upsert(card_id, title, fields, notes)` edits a card
+or creates one when `card_id` is `None` and returns its string ID. Fields are
+Rust `Field` values with `name`, `kind` and `value`. Unknown card attributes,
 non-field children, XML comments and processing instructions survive serialization.
 Existing field attributes and children survive matching by name, then position.
 A removed field is intentionally removed. Existing labels remain unchanged.
-`delete(card_id)` moves the card to trash using `deleted="true"`; it does not
-permanently erase it. `dirty` records pending API mutations.
+`delete(card_id)` moves a live card to Trash by setting `deleted="true"` without
+changing its archive state. Calling it for a trashed card permanently removes
+and wipes the card subtree and leaves a `<ghost>` with the same ID;
+`empty_trash()` does this for all trashed cards. `archive(card_id)` clears
+`deleted` and sets `archived`; `unarchive(card_id)` clears only `archived`;
+`restore(card_id)` clears only `deleted`. The GTK client keeps Trash entries
+read-only and confirms permanent deletion and Empty Trash. Ghost merging and
+reconciliation during synchronization are not implemented. `dirty` records
+pending API mutations.
 
 `encrypted()` returns ciphertext without writing disk. `save()` checks
 the SHA-256 baseline (`snapshot`), creates an exclusive encrypted timestamped
@@ -48,8 +57,9 @@ recorded in RESEARCH.md establishes:
 * XCard's nested `Builder.AddLabel` adds a `<label_id>` with integer text.
 * `Builder.SetIsDeleted(true)` sets `deleted="true"`; false removes the attribute.
 * `DatabaseAdapter.DeleteCard` calls `AddGhost`, which constructs `<ghost>` with
-  the same ID and replaces the item through `PutGhost`. Permanent deletion and
-  ghost merging are deliberately absent from this API.
+  the same ID and replaces the item through `PutGhost`. This Linux client
+  mirrors that local tombstone behavior when deleting a trashed card, but does
+  not implement ghost reconciliation or merging during synchronization.
 
 IDs are generated as unused positive signed-32-bit integers, checked across all
 root children. Existing IDs are preserved. Unknown XML elements, encrypted
@@ -59,8 +69,9 @@ CDATA boundaries) are not preserved. Secret field history is retained unchanged;
 a full Windows-compatible history/score calculation is not claimed.
 
 Synthetic/public-fixture tests cover encrypted roundtrip, both Unicode
-strategies, metadata preservation, trash, locking, encrypted backups, permission
-mode and external-change rejection. The upstream public encrypted sample is
+strategies, metadata preservation, archive and trash lifecycle transitions,
+ghost tombstones, locking, encrypted backups, permission mode and external-change
+rejection. The upstream public encrypted sample is
 read and reserialized; no real user vault is used. The Rust migration additionally
 reads Unicode fixtures written by the predecessor Python writer, and the
 predecessor reader independently accepts Rust-written strategy-1 and strategy-2

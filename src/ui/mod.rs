@@ -34,7 +34,18 @@ enum Job {
 enum Filter {
     All,
     Favorites,
+    Archived,
+    Trash,
     Label(String),
+}
+
+#[derive(Clone, Copy)]
+enum CardAction {
+    Delete,
+    DeletePermanently,
+    Archive,
+    Unarchive,
+    Restore,
 }
 
 struct State {
@@ -72,6 +83,7 @@ pub struct Ui {
     cloud: gtk::Label,
     count: gtk::Label,
     icons_enabled: gtk::CheckButton,
+    empty_trash_button: gtk::Button,
     sync_button: gtk::Button,
     add_button: gtk::Button,
     generator_button: gtk::Button,
@@ -294,6 +306,11 @@ impl Ui {
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         toolbar.append(&spacer);
+        let empty_trash = gtk::Button::with_label(&tr("Empty trash"));
+        empty_trash.set_widget_name("empty-trash");
+        empty_trash.add_css_class("flat");
+        empty_trash.add_css_class("destructive-action");
+        toolbar.append(&empty_trash);
         let generator = action(&tr("Generator"), "dialog-password-symbolic");
         generator.add_css_class("flat");
         toolbar.append(&generator);
@@ -361,6 +378,7 @@ impl Ui {
             cloud,
             count,
             icons_enabled,
+            empty_trash_button: empty_trash.clone(),
             sync_button,
             add_button: add.clone(),
             generator_button: generator.clone(),
@@ -406,6 +424,7 @@ impl Ui {
         click!(generator, generate);
         click!(lock, lock);
         click!(ui.sync_button, sync);
+        click!(empty_trash, empty_trash);
         #[cfg(debug_assertions)]
         {
             let weak = Rc::downgrade(&ui);
@@ -461,6 +480,8 @@ impl Ui {
                             ui.state.borrow_mut().filter = match name.as_str() {
                                 "all" => Filter::All,
                                 "favorites" => Filter::Favorites,
+                                "archived" => Filter::Archived,
+                                "trash" => Filter::Trash,
                                 _ => Filter::Label(name.to_string()),
                             };
                             ui.refresh_entries();
@@ -802,12 +823,18 @@ impl Ui {
     }
 
     fn refresh_navigation(&self) {
-        let (cards, labels, filter) = {
+        let (cards, archived, trashed, labels, filter) = {
             let s = self.state.borrow();
             let Some(v) = s.vault.as_ref() else {
                 return;
             };
-            (v.cards(), v.labels(), s.filter.clone())
+            (
+                v.cards(),
+                v.archived_cards().len(),
+                v.trashed_cards().len(),
+                v.labels(),
+                s.filter.clone(),
+            )
         };
         self.updating.set(true);
         clear(&self.navigation);
@@ -823,6 +850,18 @@ impl Ui {
                 tr("Favorites"),
                 cards.iter().filter(|c| c.favorite).count(),
                 "starred-symbolic",
+            ),
+            (
+                "archived".to_owned(),
+                tr("Archives"),
+                archived,
+                "package-x-generic-symbolic",
+            ),
+            (
+                "trash".to_owned(),
+                tr("Trash"),
+                trashed,
+                "user-trash-symbolic",
             ),
         ];
         for label in labels {
@@ -850,6 +889,8 @@ impl Ui {
             self.navigation.append(&row);
             if (filter == Filter::All && id == "all")
                 || (filter == Filter::Favorites && id == "favorites")
+                || (filter == Filter::Archived && id == "archived")
+                || (filter == Filter::Trash && id == "trash")
                 || matches!(&filter,Filter::Label(value)if value==&id)
             {
                 self.navigation.select_row(Some(&row));
@@ -859,7 +900,7 @@ impl Ui {
     }
 
     fn refresh_entries(&self) {
-        let (mut cards, selected, filter) = {
+        let (mut cards, selected, filter, busy, trash_count) = {
             let s = self.state.borrow();
             if !s.unlocked {
                 return;
@@ -867,13 +908,31 @@ impl Ui {
             let Some(v) = s.vault.as_ref() else {
                 return;
             };
-            (v.cards(), s.selected.clone(), s.filter.clone())
+            let filter = s.filter.clone();
+            let cards = match &filter {
+                Filter::Archived => v.archived_cards(),
+                Filter::Trash => v.trashed_cards(),
+                _ => v.cards(),
+            };
+            (
+                cards,
+                s.selected.clone(),
+                filter,
+                s.busy,
+                v.trashed_cards().len(),
+            )
         };
+        self.empty_trash_button.set_visible(filter == Filter::Trash);
+        self.empty_trash_button
+            .set_sensitive(filter == Filter::Trash && trash_count > 0 && !busy);
+        self.add_button
+            .set_sensitive(!busy && !matches!(&filter, Filter::Archived | Filter::Trash));
         let query = self.search.text().to_lowercase();
         cards.retain(|c| {
             let filter = match &filter {
                 Filter::All => true,
                 Filter::Favorites => c.favorite,
+                Filter::Archived | Filter::Trash => true,
                 Filter::Label(id) => c.label_ids.contains(id),
             };
             filter
@@ -947,9 +1006,13 @@ impl Ui {
 
     fn current_card(&self) -> Option<Card> {
         let s = self.state.borrow();
-        s.vault
-            .as_ref()?
-            .cards()
+        let vault = s.vault.as_ref()?;
+        let cards = match &s.filter {
+            Filter::Archived => vault.archived_cards(),
+            Filter::Trash => vault.trashed_cards(),
+            _ => vault.cards(),
+        };
+        cards
             .into_iter()
             .find(|c| Some(&c.id) == s.selected.as_ref())
     }
@@ -1016,10 +1079,16 @@ impl Ui {
         let Some(card) = self.current_card() else {
             self.detail
                 .append(&text(&tr("Your passwords, at a glance."), "heading"));
-            self.detail.append(&text(
-                &tr("Select an entry or add your first password."),
-                "muted",
-            ));
+            let message = if !self.search.text().is_empty() {
+                tr("No matching entries.")
+            } else {
+                match &self.state.borrow().filter {
+                    Filter::Archived => tr("No archived entries."),
+                    Filter::Trash => tr("Trash is empty."),
+                    _ => tr("Select an entry or add your first password."),
+                }
+            };
+            self.detail.append(&text(&message, "muted"));
             return;
         };
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 18);
@@ -1029,6 +1098,7 @@ impl Ui {
         title.set_hexpand(true);
         header.append(&title);
         let edit = action(&tr("Edit"), "document-edit-symbolic");
+        edit.set_widget_name("edit-entry");
         edit.add_css_class("requires-edit");
         edit.set_sensitive(!self.state.borrow().busy);
         let weak = self.weak.borrow().clone();
@@ -1037,7 +1107,9 @@ impl Ui {
                 ui.edit(false);
             }
         });
-        header.append(&edit);
+        if !card.deleted {
+            header.append(&edit);
+        }
         self.detail.append(&header);
         self.detail
             .append(&text(&tr("Credentials"), "section-title"));
@@ -1176,7 +1248,7 @@ impl Ui {
         let favorite = gtk::Switch::new();
         favorite.add_css_class("requires-edit");
         favorite.set_active(card.favorite);
-        favorite.set_sensitive(!self.state.borrow().busy);
+        favorite.set_sensitive(!self.state.borrow().busy && !card.deleted);
         let weak = self.weak.borrow().clone();
         let id = card.id.clone();
         favorite.connect_state_set(move |_, checked| {
@@ -1208,19 +1280,90 @@ impl Ui {
         let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         spacer.set_vexpand(true);
         self.detail.append(&spacer);
-        let delete = gtk::Button::with_label(&tr("Delete entry"));
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        actions.set_halign(gtk::Align::End);
+        if card.deleted {
+            actions.append(&self.lifecycle_button(
+                &tr("Restore from trash"),
+                "edit-undo-symbolic",
+                card.id.clone(),
+                CardAction::Restore,
+            ));
+            actions.append(&self.lifecycle_button(
+                &tr("Archive entry"),
+                "package-x-generic-symbolic",
+                card.id.clone(),
+                CardAction::Archive,
+            ));
+        } else if card.archived {
+            actions.append(&self.lifecycle_button(
+                &tr("Unarchive entry"),
+                "folder-symbolic",
+                card.id.clone(),
+                CardAction::Unarchive,
+            ));
+        } else {
+            actions.append(&self.lifecycle_button(
+                &tr("Archive entry"),
+                "package-x-generic-symbolic",
+                card.id.clone(),
+                CardAction::Archive,
+            ));
+        }
+        let delete = gtk::Button::with_label(&tr(if card.deleted {
+            "Delete permanently"
+        } else {
+            "Delete entry"
+        }));
+        delete.set_widget_name(if card.deleted {
+            "delete-permanently"
+        } else {
+            "delete-entry"
+        });
         delete.add_css_class("requires-edit");
         delete.add_css_class("flat");
         delete.add_css_class("destructive-action");
-        delete.set_halign(gtk::Align::End);
         delete.set_sensitive(!self.state.borrow().busy);
         let weak = self.weak.borrow().clone();
+        let id = card.id.clone();
+        let delete_action = if card.deleted {
+            CardAction::DeletePermanently
+        } else {
+            CardAction::Delete
+        };
         delete.connect_clicked(move |_| {
             if let Some(ui) = weak.upgrade() {
-                ui.delete();
+                ui.request_card_action(&id, delete_action);
             }
         });
-        self.detail.append(&delete);
+        actions.append(&delete);
+        self.detail.append(&actions);
+    }
+
+    fn lifecycle_button(
+        &self,
+        label: &str,
+        icon: &str,
+        id: String,
+        card_action: CardAction,
+    ) -> gtk::Button {
+        let button = action(label, icon);
+        button.set_widget_name(match card_action {
+            CardAction::Delete => "delete-entry",
+            CardAction::DeletePermanently => "delete-permanently",
+            CardAction::Archive => "archive-entry",
+            CardAction::Unarchive => "unarchive-entry",
+            CardAction::Restore => "restore-entry",
+        });
+        button.add_css_class("flat");
+        button.set_sensitive(!self.state.borrow().busy);
+        let weak = self.weak.borrow().clone();
+        button.connect_clicked(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.request_card_action(&id, card_action);
+            }
+        });
+        button
     }
 
     fn guard(&self) -> dialogs::Guard {
@@ -1259,7 +1402,7 @@ impl Ui {
             return;
         }
         let card = if new { None } else { self.current_card() };
-        if !new && card.is_none() {
+        if !new && card.as_ref().is_none_or(|card| card.deleted) {
             return;
         }
         let id = card.as_ref().map(|c| c.id.clone());
@@ -1452,31 +1595,99 @@ impl Ui {
         session::restart_locked(path.as_deref(), recovery.as_ref(), notice.as_deref());
     }
 
-    fn delete(&self) {
-        let Some(card) = self.current_card() else {
-            return;
-        };
+    fn request_card_action(&self, id: &str, action: CardAction) {
         let guard = self.guard();
+        if !guard() {
+            return;
+        }
+        let (title, message, accept) = match action {
+            CardAction::Delete => (
+                tr("Delete entry?"),
+                tr("The entry will be moved to the trash."),
+                tr("Delete"),
+            ),
+            CardAction::DeletePermanently => (
+                tr("Delete entry permanently?"),
+                tr("The entry content will be permanently removed. A synchronization tombstone will remain."),
+                tr("Delete permanently"),
+            ),
+            CardAction::Archive => {
+                self.apply_card_action(id, action);
+                return;
+            }
+            CardAction::Unarchive | CardAction::Restore => {
+                self.apply_card_action(id, action);
+                return;
+            }
+        };
         let dialog = gtk::MessageDialog::builder()
             .transient_for(&self.window)
             .modal(true)
-            .text(tr("Delete entry?"))
-            .secondary_text(tr("The entry will be moved to the trash."))
+            .text(title)
+            .secondary_text(message)
             .build();
         dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
-        dialog.add_button(&tr("Delete"), gtk::ResponseType::Accept);
+        dialog.add_button(&accept, gtk::ResponseType::Accept);
+        let weak = self.weak.borrow().clone();
+        let id = id.to_owned();
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk::ResponseType::Accept && guard() {
+                if let Some(ui) = weak.upgrade() {
+                    ui.apply_card_action(&id, action);
+                }
+            }
+            dialog.close();
+        });
+        dialog.present();
+    }
+
+    fn apply_card_action(&self, id: &str, action: CardAction) {
+        let result = {
+            let mut state = self.state.borrow_mut();
+            let Some(vault) = state.vault.as_mut() else {
+                self.status.set_text(&tr("The vault is not available."));
+                return;
+            };
+            match action {
+                CardAction::Delete | CardAction::DeletePermanently => vault.delete(id),
+                CardAction::Archive => vault.archive(id),
+                CardAction::Unarchive => vault.unarchive(id),
+                CardAction::Restore => vault.restore(id),
+            }
+        };
+        match result {
+            Ok(()) => self.persist(),
+            Err(error) => self.status.set_text(&error.to_string()),
+        }
+    }
+
+    fn empty_trash(&self) {
+        let guard = self.guard();
+        if !guard() {
+            return;
+        }
+        let dialog = gtk::MessageDialog::builder()
+            .transient_for(&self.window)
+            .modal(true)
+            .text(tr("Empty trash?"))
+            .secondary_text(tr(
+                "All entries in the trash will be permanently removed. This cannot be undone.",
+            ))
+            .build();
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Empty trash"), gtk::ResponseType::Accept);
         let weak = self.weak.borrow().clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept && guard() {
                 if let Some(ui) = weak.upgrade() {
-                    let result = ui
-                        .state
-                        .borrow_mut()
-                        .vault
-                        .as_mut()
-                        .map(|v| v.delete(&card.id));
-                    if let Some(Ok(_)) = result {
-                        ui.persist();
+                    let result = {
+                        let mut state = ui.state.borrow_mut();
+                        state.vault.as_mut().map(Vault::empty_trash)
+                    };
+                    match result {
+                        Some(Ok(_)) => ui.persist(),
+                        Some(Err(error)) => ui.status.set_text(&error.to_string()),
+                        None => ui.status.set_text(&tr("The vault is not available.")),
                     }
                 }
             }
@@ -2040,6 +2251,62 @@ impl Ui {
                 .map(String::as_str)
         );
         new_editor.destroy();
+        let lifecycle_id = self.current_card().unwrap().id;
+        {
+            let mut state = self.state.borrow_mut();
+            let vault = state.vault.as_mut().unwrap();
+            vault.archive(&lifecycle_id).unwrap();
+            state.selected = Some(lifecycle_id.clone());
+        }
+        self.refresh_navigation();
+        let navigation_row = |name: &str| {
+            (0..64)
+                .filter_map(|index| self.navigation.row_at_index(index))
+                .find(|row| row.widget_name() == name)
+                .expect("lifecycle navigation row exists")
+        };
+        let archived_row = navigation_row("archived");
+        self.navigation.select_row(Some(&archived_row));
+        assert!(self.current_card().unwrap().archived);
+        assert!(named(self.detail.upcast_ref(), "unarchive-entry").is_some());
+        assert!(named(self.detail.upcast_ref(), "edit-entry").is_some());
+        assert!(!self.add_button.is_sensitive());
+
+        {
+            let mut state = self.state.borrow_mut();
+            let vault = state.vault.as_mut().unwrap();
+            vault.delete(&lifecycle_id).unwrap();
+            state.selected = Some(lifecycle_id.clone());
+        }
+        self.refresh_navigation();
+        let trash_row = navigation_row("trash");
+        self.navigation.select_row(Some(&trash_row));
+        assert!(self.current_card().unwrap().deleted);
+        assert!(self.empty_trash_button.is_visible());
+        assert!(self.empty_trash_button.is_sensitive());
+        assert!(named(self.detail.upcast_ref(), "restore-entry").is_some());
+        assert!(named(self.detail.upcast_ref(), "archive-entry").is_some());
+        assert!(named(self.detail.upcast_ref(), "edit-entry").is_none());
+        assert!(!self.add_button.is_sensitive());
+        self.search.set_text("No matching lifecycle entry");
+        self.refresh_entries();
+        assert!(self.current_card().is_none());
+        assert!(self.empty_trash_button.is_visible());
+        assert!(self.empty_trash_button.is_sensitive());
+        self.search.set_text("");
+        self.refresh_entries();
+
+        {
+            let mut state = self.state.borrow_mut();
+            let vault = state.vault.as_mut().unwrap();
+            vault.restore(&lifecycle_id).unwrap();
+            vault.unarchive(&lifecycle_id).unwrap();
+            state.filter = Filter::All;
+            state.selected = Some(lifecycle_id);
+        }
+        self.refresh();
+        assert!(!self.empty_trash_button.is_visible());
+        assert!(self.add_button.is_sensitive());
         let dialog = dialogs::generator(
             self.window.upcast_ref(),
             self.guard(),
