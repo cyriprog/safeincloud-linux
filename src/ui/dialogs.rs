@@ -176,16 +176,19 @@ pub fn editor(
                 Field {
                     name: tr("Login"),
                     kind: "login".into(),
+                    password: false,
                     value: String::new(),
                 },
                 Field {
                     name: tr("Password"),
                     kind: "password".into(),
+                    password: false,
                     value: String::new(),
                 },
                 Field {
                     name: tr("Website"),
                     kind: "website".into(),
+                    password: false,
                     value: String::new(),
                 },
             ],
@@ -205,7 +208,7 @@ pub fn editor(
         input.set_text(&field.value);
         field.value.zeroize();
         row.append(&input);
-        if secret(&field.kind) {
+        if secret(field.effective_kind()) {
             input.set_widget_name(&format!("editor-password-{password_index}"));
             password_index += 1;
             input.set_visibility(false);
@@ -259,22 +262,23 @@ pub fn editor(
             input.set_widget_name(&format!("editor-field-{}", fields.len()));
             body.append(&row);
         }
-        fields.push((field.name, field.kind, input));
+        fields.push((field.name, field.kind, field.password, input));
     }
     let title_weak = title.downgrade();
     let context_entries: Vec<_> = fields
         .iter()
-        .filter(|(name, kind, _)| {
+        .filter(|(name, kind, password, _)| {
             let name = name.to_lowercase();
             let kind = kind.to_lowercase();
-            !secret(&kind)
+            !password
+                && !secret(&kind)
                 && (kind == "login"
                     || kind == "email"
                     || name.contains("login")
                     || name.contains("benutzer")
                     || name.contains("mail"))
         })
-        .map(|(_, _, entry)| entry.downgrade())
+        .map(|(_, _, _, entry)| entry.downgrade())
         .collect();
     let strength_guard = guard.clone();
     let refresh: Rc<dyn Fn()> = Rc::new(move || {
@@ -302,7 +306,7 @@ pub fn editor(
     });
     let refresh_title = refresh.clone();
     title.connect_changed(move |_| refresh_title());
-    for (_, _, input) in &fields {
+    for (_, _, _, input) in &fields {
         let refresh = refresh.clone();
         input.connect_changed(move |_| refresh());
     }
@@ -362,9 +366,10 @@ pub fn editor(
         }
         let values = save_fields
             .iter()
-            .map(|(name, kind, entry)| Field {
+            .map(|(name, kind, password, entry)| Field {
                 name: name.clone(),
                 kind: kind.clone(),
+                password: *password,
                 value: entry.text().to_string(),
             })
             .collect();
@@ -379,7 +384,7 @@ pub fn editor(
     });
     window.connect_destroy(move |_| {
         title.set_text("");
-        for (_, _, entry) in fields.iter() {
+        for (_, _, _, entry) in fields.iter() {
             entry.set_text("");
         }
         notes_buffer.set_text("");

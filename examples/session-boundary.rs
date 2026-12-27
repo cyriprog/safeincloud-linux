@@ -67,6 +67,7 @@ fn main() -> Result<()> {
         &[Field {
             name: "Password".into(),
             kind: "password".into(),
+            password: false,
             value: "pending-synthetic-secret".into(),
         }],
         "",

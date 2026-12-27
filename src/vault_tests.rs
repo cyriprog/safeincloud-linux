@@ -22,6 +22,7 @@ fn field(value: &str) -> Field {
     Field {
         name: "Secret".into(),
         kind: "password".into(),
+        password: false,
         value: value.into(),
     }
 }
@@ -101,6 +102,38 @@ fn editing_preserves_unknown_xml_and_membership() {
     let root = reopened.root();
     let card = root.get_child("card").unwrap();
     assert!(attr(card, "time_stamp").parse::<u128>().unwrap() > 123);
+}
+
+#[test]
+fn password_attribute_controls_effective_type_and_survives_editing() {
+    let xml = br#"<database><card id="7" title="Test"><field name="Login" type="login" password="true">secret</field><field name="Website" type="website" password="TRUE">https://example.invalid</field><field name="Plain" type="email" password="false">public</field><field name="Missing" type="url">public</field></card></database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    let card = vault.cards().remove(0);
+    assert_eq!(
+        card.fields
+            .iter()
+            .map(Field::effective_kind)
+            .collect::<Vec<_>>(),
+        ["password", "password", "email", "url"]
+    );
+    vault.upsert(Some("7"), "Edited", &card.fields, "").unwrap();
+    let saved = vault.encrypted().unwrap();
+    let reopened = Vault::from_encrypted("unused", &saved, PASSWORD).unwrap();
+    let fields = &reopened.cards()[0].fields;
+    assert_eq!(
+        fields.iter().map(|f| f.kind.as_str()).collect::<Vec<_>>(),
+        ["login", "website", "email", "url"]
+    );
+    assert_eq!(
+        fields.iter().map(|f| f.password).collect::<Vec<_>>(),
+        [true, true, false, false]
+    );
+    let nodes: Vec<_> =
+        children(children(reopened.root(), "card").next().unwrap(), "field").collect();
+    assert_eq!(attr(nodes[0], "password"), "true");
+    assert_eq!(attr(nodes[2], "password"), "false");
+    assert!(!nodes[3].attributes.contains_key("password"));
 }
 
 #[test]

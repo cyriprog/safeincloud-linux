@@ -146,6 +146,7 @@ mod tests {
                 &[Field {
                     name: "Password".into(),
                     kind: "password".into(),
+                    password: false,
                     value: "private-synthetic-value".into(),
                 }],
                 "",

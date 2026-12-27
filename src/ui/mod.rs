@@ -883,7 +883,7 @@ impl Ui {
                         .iter()
                         .filter(|f| {
                             matches!(
-                                f.kind.to_lowercase().as_str(),
+                                f.effective_kind().to_lowercase().as_str(),
                                 "login" | "email" | "website" | "url"
                             )
                         })
@@ -909,7 +909,12 @@ impl Ui {
             let login = card
                 .fields
                 .iter()
-                .find(|f| matches!(f.kind.to_lowercase().as_str(), "login" | "email"))
+                .find(|f| {
+                    matches!(
+                        f.effective_kind().to_lowercase().as_str(),
+                        "login" | "email"
+                    )
+                })
                 .map(|f| f.value.as_str())
                 .unwrap_or(&fallback);
             let login = text(login, "muted");
@@ -958,7 +963,12 @@ impl Ui {
         let origin = if self.icons_enabled.is_active() {
             card.fields
                 .iter()
-                .filter(|f| matches!(f.kind.to_lowercase().as_str(), "website" | "url"))
+                .filter(|f| {
+                    matches!(
+                        f.effective_kind().to_lowercase().as_str(),
+                        "website" | "url"
+                    )
+                })
                 .find_map(|f| favicons::website_origin(&f.value))
         } else {
             None
@@ -1039,7 +1049,7 @@ impl Ui {
             let values = gtk::Box::new(gtk::Orientation::Vertical, 4);
             values.set_hexpand(true);
             let public = matches!(
-                field.kind.to_lowercase().as_str(),
+                field.effective_kind().to_lowercase().as_str(),
                 "login" | "email" | "website" | "url"
             );
             values.append(&text(&field.name, "muted"));
@@ -1076,11 +1086,16 @@ impl Ui {
                 }
             });
             values.append(&value);
-            if field.kind.eq_ignore_ascii_case("password") {
+            if field.effective_kind().eq_ignore_ascii_case("password") {
                 let login = card
                     .fields
                     .iter()
-                    .find(|f| matches!(f.kind.to_lowercase().as_str(), "login" | "email"))
+                    .find(|f| {
+                        matches!(
+                            f.effective_kind().to_lowercase().as_str(),
+                            "login" | "email"
+                        )
+                    })
                     .map(|f| f.value.as_str())
                     .unwrap_or("");
                 values.append(&dialogs::strength_widget(
@@ -2116,6 +2131,97 @@ pub fn run(args: Arguments) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn password_attribute_hides_fields_everywhere() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.PasswordFieldsTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let xml = br#"<database><card id="7" title="Test"><field name="Login" type="login" password="true">synthetic-secret</field><field name="Website" type="website" password="true">https://example.invalid</field></card></database>"#;
+        let encrypted = vault::encrypt(xml, "test-only", 2).unwrap();
+        let vault = Vault::from_encrypted("unused", &encrypted, "test-only").unwrap();
+        let card = vault.cards().remove(0);
+        let ui = Ui::new(&application, Arguments::default());
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault = Some(vault);
+            state.unlocked = true;
+            state.selected = Some(card.id.clone());
+        }
+        ui.icons_enabled.set_active(true);
+        ui.refresh_entries();
+        assert!(ui.state.borrow().pending_icons.is_empty());
+        let entry_row = ui.entries.row_at_index(0).unwrap();
+        let labels = entry_row.child().unwrap().last_child().unwrap();
+        let subtitle = labels
+            .last_child()
+            .unwrap()
+            .downcast::<gtk::Label>()
+            .unwrap();
+        assert_ne!(subtitle.text().as_str(), "synthetic-secret");
+        assert!(named(ui.detail.upcast_ref(), "public-value").is_none());
+        let value = named(ui.detail.upcast_ref(), "secret-value")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        assert_eq!(value.label().as_deref(), Some("••••••••••••"));
+        let row = value.parent().unwrap().parent().unwrap();
+        let reveal = row
+            .first_child()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .downcast::<gtk::ToggleButton>()
+            .unwrap();
+        reveal.set_active(true);
+        assert_eq!(value.label().as_deref(), Some("synthetic-secret"));
+        reveal.set_active(false);
+        assert_eq!(value.label().as_deref(), Some("••••••••••••"));
+        ui.search.set_text("synthetic-secret");
+        ui.refresh_entries();
+        assert!(ui.entries.row_at_index(0).is_none());
+        ui.search.set_text("example.invalid");
+        ui.refresh_entries();
+        assert!(ui.entries.row_at_index(0).is_none());
+
+        let saved = Rc::new(RefCell::new(None));
+        let captured = saved.clone();
+        let editor = dialogs::editor(
+            ui.window.upcast_ref(),
+            Some(card),
+            Rc::new(|| true),
+            Rc::new(move |_, fields, _| {
+                *captured.borrow_mut() = Some(fields);
+                true
+            }),
+            Rc::new(|_| {}),
+        );
+        for index in 0..2 {
+            let input = named(editor.upcast_ref(), &format!("editor-password-{index}"))
+                .unwrap()
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            assert!(!input.property::<bool>("visibility"));
+        }
+        named(editor.upcast_ref(), "editor-save")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        let saved = saved.borrow();
+        let fields = saved.as_ref().unwrap();
+        assert_eq!(
+            fields.iter().map(|f| f.kind.as_str()).collect::<Vec<_>>(),
+            ["login", "website"]
+        );
+        assert!(fields.iter().all(|f| f.password));
+        editor.destroy();
+        ui.window.close();
+    }
 
     #[test]
     #[ignore = "requires a graphical display"]
