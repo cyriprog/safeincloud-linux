@@ -597,14 +597,22 @@ fn permanent_delete_and_empty_trash_replace_content_with_ghost_ids() {
 
     vault.delete("1").unwrap();
     assert!(children(vault.root(), "card").all(|card| attr(card, "id") != "1"));
-    assert!(children(vault.root(), "ghost").any(|ghost| attr(ghost, "id") == "1"));
+    let ghost = children(vault.root(), "ghost")
+        .find(|ghost| attr(ghost, "id") == "1")
+        .unwrap();
+    let time_stamp = attr(ghost, "time_stamp").parse::<u128>().unwrap();
+    assert!(time_stamp > 0);
+    assert_eq!(attr(ghost, "first_stamp"), time_stamp.to_string());
     let deleted =
         String::from_utf8(decrypt(&vault.encrypted().unwrap(), PASSWORD).unwrap()).unwrap();
     assert!(!deleted.contains("first-secret"));
 
     assert_eq!(vault.empty_trash().unwrap(), 1);
     assert!(children(vault.root(), "card").all(|card| attr(card, "id") != "2"));
-    assert!(children(vault.root(), "ghost").any(|ghost| attr(ghost, "id") == "2"));
+    let ghost = children(vault.root(), "ghost")
+        .find(|ghost| attr(ghost, "id") == "2")
+        .unwrap();
+    assert!(attr(ghost, "time_stamp").parse::<u128>().unwrap() > 0);
     assert_eq!(
         vault
             .cards()

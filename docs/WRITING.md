@@ -18,6 +18,7 @@ A removed field is intentionally removed. Existing labels remain unchanged.
 `delete(card_id)` moves a live card to Trash by setting `deleted="true"` without
 changing its archive state. Calling it for a trashed card permanently removes
 and wipes the card subtree and leaves a `<ghost>` with the same ID;
+the ghost receives `time_stamp` and `first_stamp` values at deletion time.
 `empty_trash()` does this for all trashed cards. `archive(card_id)` clears
 `deleted` and sets `archived`; `unarchive(card_id)` clears only `archived`;
 `restore(card_id)` clears only `deleted`. The GTK client keeps Trash entries

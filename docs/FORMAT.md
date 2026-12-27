@@ -95,7 +95,8 @@ Unknown elements, namespaced extensions, attributes, comments and processing
 instructions are retained when editing, rather than interpreted as known
 content. Attachments, record merging, ghost reconciliation, history semantics
 and newer features are not implemented. Permanent deletion wipes the removed
-card subtree in memory and leaves a `<ghost>` tombstone with the same ID;
+card subtree in memory and leaves a `<ghost>` tombstone with the same ID and
+deletion-time `time_stamp`/`first_stamp` values;
 merging ghosts during synchronization is not implemented. Serialization does
 not preserve lexical details such as quote styles or CDATA boundaries, and a
 complete official-client roundtrip is not established; see

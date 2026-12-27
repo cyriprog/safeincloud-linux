@@ -940,6 +940,7 @@ impl Vault {
         }
         let mut ghost = Element::new("ghost");
         ghost.attributes.insert("id".into(), id.into());
+        stamp(&mut ghost);
         root.children
             .insert(insertion.min(root.children.len()), XMLNode::Element(ghost));
         self.dirty = true;
