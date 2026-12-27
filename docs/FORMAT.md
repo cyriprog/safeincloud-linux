@@ -155,6 +155,38 @@ Linux reader displays only leading text before the first child element. The
 Windows observations above do not establish which elements or attributes are
 mandatory, all valid values, or compatibility with other client versions.
 
+#### Expiry dates
+
+In the inspected Windows IL, an `XCard` recognizes a non-empty field of type
+`expiry`. It also recognizes a field of type `date` when its name matches the
+client's expiry-name matcher. The observed name fragments are `expir`,
+`ablauf`, `scade`, `исте[чк]` and `vervalt`. If a card has multiple recognized
+fields, the client uses the one with the highest positive `score`.
+
+`ExpiryUtils` accepts a four-digit year, month/year with `-`, `/` or `.`,
+day/month/year with those separators, year-month-day, and a Korean-style date.
+Two-digit years below 70 map to 2000–2069; 70–99 map to 1970–1999. Ambiguous
+day/month order is resolved using valid month/day ranges and then the Windows
+client's current date locale. A year-only value expires on December 31; a
+month/year value expires on the month's last day. Parsed dates expire at
+23:59:59 on that date. Invalid or empty values do not produce an expiry time.
+
+The Windows `IsExpired` getter is true only when the computed expiry time is
+earlier than the current time. `IsExpiring` requires a future expiry earlier
+than the current time plus the configured number of days; a zero value uses a
+30-day calculation fallback. The preferences offer **Never** and 15, 30, 45,
+60, 75 or 90 days. A startup warning is disabled for **Never** and is shown
+when the set of expiring cards changes; its action opens the special expiring
+label. The expired-card action displays a warning. These observations do not
+establish a separate built-in list of expired cards.
+
+This Linux client uses a non-destructive combined view instead of the Windows
+warning workflow. Its fixed 30-day approaching window and date interpretation
+are documented in [Development and operation](DEVELOPMENT.md).
+On Linux, dates end at 23:59:59 in the system's local timezone. When multiple
+valid expiry fields exist, the Linux view uses the latest date; this can differ
+from the Windows client's score-based selection.
+
 #### Archive and trash behavior
 
 The inspected Windows IL treats `archived` and `deleted` as separate Boolean

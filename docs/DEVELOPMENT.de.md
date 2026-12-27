@@ -106,6 +106,12 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
   und das Masterpasswort lokal eingeben.
 - **Bearbeiten:** Eintrag wählen, **Bearbeiten**, Doppelklick oder Strg+E;
   **Speichern** aktualisiert den gleichen verschlüsselten Eintrag samt Backup.
+- **Ablaufdaten:** In der Seitenleiste **Ablaufdaten** wählen, um aktive
+  Einträge anzuzeigen, die bereits abgelaufen sind oder innerhalb von 30 Tagen
+  ablaufen. Erkannt werden `expiry`-Felder und passende `date`-Felder. Der
+  Status wird angezeigt und nach Datum sortiert. Einträge werden weder
+  archiviert noch gelöscht und bleiben direkt bearbeitbar. Bei mehreren
+  gültigen Ablaufdaten wird das späteste Datum verwendet.
 - **Generator:** Strg+G oder **Generieren** am Passwortfeld. Vier Modi,
   einstellbare Länge und explizites Übernehmen. „Unvergesslich“ verwendet
   standardmäßig sechs zufällige englische Wörter der EFF-Wortliste.

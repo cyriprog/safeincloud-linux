@@ -602,6 +602,18 @@ msgstr "Toutes les entrées"
 msgid "Favorites"
 msgstr "Favoris"
 
+msgid "Expiring"
+msgstr "Échéances"
+
+msgid "Expired"
+msgstr "Expirée"
+
+msgid "Expiring soon"
+msgstr "Expire bientôt"
+
+msgid "No expired or soon-to-expire entries."
+msgstr "Aucune entrée expirée ou arrivant bientôt à échéance."
+
 msgid "Archives"
 msgstr "Archives"
 
