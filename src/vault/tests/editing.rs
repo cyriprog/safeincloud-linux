@@ -1,4 +1,138 @@
 use super::*;
+use zeroize::Zeroizing;
+
+#[test]
+fn attachments_are_edited_transactionally_and_preserve_opaque_content() {
+    let xml = br#"<database><card id="7" title="Test"><file name="same">eJwrSS0uAQAEXQHB</file><unknown keep="yes"/><file name="remote" external="42"/><file name="same">eJwDAAAAAAE=</file></card></database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    let card = vault.cards().remove(0);
+    assert_eq!(card.attachments.len(), 3);
+    assert!(!card.attachments[1].supported);
+    assert_eq!(&*vault.attachment_data("7", 0).unwrap(), b"test");
+    assert!(vault.attachment_data("7", 1).is_err());
+    assert!(vault.attachment_data("7", 2).unwrap().is_empty());
+    let revision = vault.card_revision("7").unwrap();
+
+    let invalid = [AttachmentEdit::Remove { index: 1 }];
+    assert!(vault
+        .upsert_with_attachments(Some("7"), "Changed", &[], "", &invalid)
+        .is_err());
+    assert_eq!(vault.cards()[0].title, "Test");
+    assert!(!vault.dirty);
+    assert_eq!(vault.card_revision("7").unwrap(), revision);
+
+    let edits = [
+        AttachmentEdit::Replace {
+            index: 0,
+            name: "été.txt".into(),
+            data: Zeroizing::new(b"replacement".to_vec()),
+        },
+        AttachmentEdit::Remove { index: 2 },
+        AttachmentEdit::Add {
+            name: "empty".into(),
+            data: Zeroizing::new(Vec::new()),
+        },
+    ];
+    vault
+        .upsert_with_attachments(Some("7"), "Changed", &[], "", &edits)
+        .unwrap();
+    assert_ne!(vault.card_revision("7").unwrap(), revision);
+    let saved = vault.encrypted().unwrap();
+    let reopened = Vault::from_encrypted("unused", &saved, PASSWORD).unwrap();
+    let card = reopened.cards().remove(0);
+    assert_eq!(
+        card.attachments
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>(),
+        ["été.txt", "remote", "empty"]
+    );
+    assert_eq!(&*reopened.attachment_data("7", 0).unwrap(), b"replacement");
+    assert!(reopened.attachment_data("7", 2).unwrap().is_empty());
+    let root = children(reopened.root(), "card").next().unwrap();
+    assert_eq!(
+        attr(children(root, "file").nth(1).unwrap(), "external"),
+        "42"
+    );
+    assert!(root.get_child("unknown").is_some());
+}
+
+#[test]
+fn attachment_decoding_accepts_wrapped_base64_and_rejects_bad_data() {
+    let xml = br#"<database><card id="7"><file name="good">eJwr
+SS0uAQAEXQHB</file><file name="bad">not base64!</file><file name="truncated">eJwr</file></card></database>"#;
+    let vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    assert_eq!(&*vault.attachment_data("7", 0).unwrap(), b"test");
+    assert!(vault.attachment_data("7", 1).is_err());
+    assert!(vault.attachment_data("7", 2).is_err());
+    let mut vault = vault;
+    assert!(vault
+        .upsert_with_attachments(
+            Some("7"),
+            "Changed",
+            &[],
+            "",
+            &[AttachmentEdit::Remove { index: 1 }]
+        )
+        .is_err());
+    assert_eq!(vault.cards()[0].attachments.len(), 3);
+}
+
+#[test]
+fn attachment_export_is_private_and_never_replaces_existing_files() {
+    let xml =
+        br#"<database><card id="7"><file name="test">eJwrSS0uAQAEXQHB</file></card></database>"#;
+    let vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("export");
+    vault.export_attachment("7", 0, &path).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"test");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    assert!(vault.export_attachment("7", 0, &path).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"test");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let link = directory.path().join("link");
+        symlink(&path, &link).unwrap();
+        assert!(vault.export_attachment("7", 0, &link).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"test");
+    }
+}
+
+#[test]
+fn attachments_reject_duplicate_card_ids_and_oversized_input() {
+    let xml = br#"<database><card id="7"/><card id="7"/></database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    assert!(vault.attachment_data("7", 0).is_err());
+    assert!(vault
+        .upsert_with_attachments(Some("7"), "Changed", &[], "", &[])
+        .is_err());
+    assert!(!vault.dirty);
+    let xml = br#"<database><card id="7"/></database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    let edits = [AttachmentEdit::Add {
+        name: "large".into(),
+        data: Zeroizing::new(vec![0; MAX_ATTACHMENT + 1]),
+    }];
+    assert!(vault
+        .upsert_with_attachments(Some("7"), "Changed", &[], "", &edits)
+        .is_err());
+    assert!(!vault.dirty);
+    assert!(vault.cards()[0].attachments.is_empty());
+}
 
 #[test]
 fn editing_preserves_unknown_xml_and_membership() {

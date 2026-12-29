@@ -16,6 +16,7 @@ fn debug_export_redacts_saved_document_without_changing_the_open_vault() {
           <field name="Whitespace" type="password">  </field>
           <field name="Whitespace CDATA" type="pin"><![CDATA[ ]]></field>
           <notes>notes-secret</notes><label_id>9<extra>nested-label-secret</extra>trailing-label-secret</label_id>
+          <file name="attachment-secret-name">attachment-secret-content</file>
           <x:field name="extension-name" type="password">extension-secret</x:field>
           <?inside inside-secret?>
         </card>
@@ -65,6 +66,8 @@ fn debug_export_redacts_saved_document_without_changing_the_open_vault() {
         "secret-value",
         "login-secret",
         "notes-secret",
+        "attachment-secret-name",
+        "attachment-secret-content",
         "nested-label-secret",
         "trailing-label-secret",
         "extension-name",

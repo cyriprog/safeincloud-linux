@@ -2,15 +2,135 @@
 use crate::{
     i18n::tr,
     passwords::{self, Mode, Options},
-    vault::{Card, Field},
+    vault::{AttachmentEdit, Card, Field, MAX_ATTACHMENT},
 };
 use gtk::{glib, prelude::*};
-use std::rc::Rc;
-use zeroize::Zeroize;
+use std::{cell::RefCell, io::Read, rc::Rc};
+use zeroize::{Zeroize, Zeroizing};
 
 pub type Guard = Rc<dyn Fn() -> bool>;
 pub type CopyCallback = Rc<dyn Fn(&str)>;
-pub type SaveCallback = Rc<dyn Fn(String, Vec<Field>, String) -> bool>;
+pub type SaveCallback =
+    Rc<dyn Fn(String, Vec<Field>, String, Vec<AttachmentEdit>) -> anyhow::Result<()>>;
+
+fn stage_attachment(
+    edits: &RefCell<Vec<Option<AttachmentEdit>>>,
+    edit: AttachmentEdit,
+) -> anyhow::Result<usize> {
+    let size = |edit: &AttachmentEdit| match edit {
+        AttachmentEdit::Add { data, .. } | AttachmentEdit::Replace { data, .. } => data.len(),
+        AttachmentEdit::Remove { .. } => 0,
+    };
+    let mut edits = edits.borrow_mut();
+    let total = edits
+        .iter()
+        .flatten()
+        .try_fold(size(&edit), |total, edit| total.checked_add(size(edit)));
+    anyhow::ensure!(
+        total.is_some_and(|total| total <= MAX_ATTACHMENT),
+        "{}",
+        tr("Attachment exceeds the size limit.")
+    );
+    let index = edits.len();
+    edits.push(Some(edit));
+    Ok(index)
+}
+
+fn attachment_error(parent: &gtk::Window, error: &anyhow::Error) {
+    let message = tr("Cannot import attachment: {error}").replace("{error}", &format!("{error:#}"));
+    let dialog = gtk::MessageDialog::builder()
+        .transient_for(parent)
+        .modal(true)
+        .message_type(gtk::MessageType::Error)
+        .text(message)
+        .build();
+    dialog.add_button(&tr("Close"), gtk::ResponseType::Close);
+    dialog.connect_response(|dialog, _| dialog.close());
+    dialog.present();
+}
+
+fn choose_attachment(
+    parent: &gtk::Window,
+    guard: Guard,
+    selected: Rc<dyn Fn(String, Zeroizing<Vec<u8>>)>,
+) {
+    let chooser = gtk::FileChooserNative::builder()
+        .transient_for(parent)
+        .title(tr("Choose attachment"))
+        .action(gtk::FileChooserAction::Open)
+        .accept_label(tr("Open"))
+        .cancel_label(tr("Cancel"))
+        .build();
+    let parent = parent.downgrade();
+    chooser.connect_response(move |chooser, response| {
+        let path = chooser.file().and_then(|file| file.path());
+        chooser.destroy();
+        if response != gtk::ResponseType::Accept || !guard() {
+            return;
+        }
+        let Some(parent) = parent.upgrade().filter(|parent| parent.is_visible()) else {
+            return;
+        };
+        let result = (|| -> anyhow::Result<(String, Zeroizing<Vec<u8>>)> {
+            let path = path.ok_or_else(|| anyhow::anyhow!("{}", tr("Choose a local file.")))?;
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| anyhow::anyhow!("{}", tr("The filename is not valid UTF-8.")))?;
+            let mut options = std::fs::OpenOptions::new();
+            options.read(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.custom_flags(libc::O_NONBLOCK);
+            }
+            let file = options.open(&path)?;
+            anyhow::ensure!(
+                file.metadata()?.is_file(),
+                "{}",
+                tr("Choose a regular file.")
+            );
+            let mut data = Zeroizing::new(Vec::new());
+            file.take((MAX_ATTACHMENT + 1) as u64)
+                .read_to_end(&mut data)?;
+            anyhow::ensure!(
+                data.len() <= MAX_ATTACHMENT,
+                "{}",
+                tr("Attachment exceeds the size limit.")
+            );
+            Ok((name.to_owned(), data))
+        })();
+        match result {
+            Ok((name, data)) => selected(name, data),
+            Err(error) => attachment_error(&parent, &error),
+        }
+    });
+    chooser.show();
+}
+
+fn confirm_attachment_action(parent: &gtk::Window, guard: Guard, action: Rc<dyn Fn()>) {
+    let dialog = gtk::MessageDialog::builder()
+        .transient_for(parent)
+        .modal(true)
+        .text(tr("Change this attachment?"))
+        .secondary_text(tr("The change will be applied when you save the entry."))
+        .build();
+    dialog.set_widget_name("attachment-confirmation");
+    dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+    dialog.add_button(&tr("Continue"), gtk::ResponseType::Accept);
+    let parent = parent.downgrade();
+    dialog.connect_response(move |dialog, response| {
+        dialog.close();
+        if response == gtk::ResponseType::Accept
+            && guard()
+            && parent.upgrade().is_some_and(|parent| parent.is_visible())
+        {
+            action();
+        }
+    });
+    dialog.present();
+}
 
 fn caption(text: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
@@ -168,8 +288,8 @@ pub fn editor(
     title.set_widget_name("editor-title");
     title.set_placeholder_text(Some(&tr("For example: email or bank")));
     body.append(&title);
-    let (mut initial_title, initial_fields, mut initial_notes) = match card {
-        Some(card) => (card.title, card.fields, card.notes),
+    let (mut initial_title, initial_fields, mut initial_notes, initial_attachments) = match card {
+        Some(card) => (card.title, card.fields, card.notes, card.attachments),
         None => (
             String::new(),
             vec![
@@ -193,6 +313,7 @@ pub fn editor(
                 },
             ],
             String::new(),
+            Vec::new(),
         ),
     };
     title.set_text(&initial_title);
@@ -349,6 +470,157 @@ pub fn editor(
         .build();
     notes_scroll.add_css_class("card");
     body.append(&notes_scroll);
+    body.append(&caption(&tr("Attachments")));
+    let attachment_rows = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let edits = Rc::new(RefCell::new(Vec::<Option<AttachmentEdit>>::new()));
+    for attachment in initial_attachments {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let name = gtk::Label::new(Some(&attachment.name));
+        name.set_xalign(0.0);
+        name.set_hexpand(true);
+        row.append(&name);
+        let pending = gtk::Label::new(None);
+        row.append(&pending);
+        if !attachment.supported {
+            row.append(&gtk::Label::new(Some(&tr("Unsupported attachment"))));
+        } else {
+            let replace = gtk::Button::with_label(&tr("Replace"));
+            let remove = gtk::Button::with_label(&tr("Remove"));
+            replace.set_widget_name(&format!("attachment-replace-{}", attachment.index));
+            remove.set_widget_name(&format!("attachment-remove-{}", attachment.index));
+            row.append(&replace);
+            row.append(&remove);
+            let parent = window.downgrade();
+            let replace_guard = guard.clone();
+            let replace_edits = edits.clone();
+            let row_weak = row.downgrade();
+            let replace_pending = pending.downgrade();
+            let index = attachment.index;
+            replace.connect_clicked(move |_| {
+                let Some(parent) = parent.upgrade() else {
+                    return;
+                };
+                let parent_weak = parent.downgrade();
+                let guard_for_action = replace_guard.clone();
+                let edits = replace_edits.clone();
+                let row_weak = row_weak.clone();
+                let pending = replace_pending.clone();
+                confirm_attachment_action(
+                    &parent,
+                    replace_guard.clone(),
+                    Rc::new(move || {
+                        let Some(parent) = parent_weak.upgrade() else {
+                            return;
+                        };
+                        let edits = edits.clone();
+                        let row_weak = row_weak.clone();
+                        let pending = pending.clone();
+                        let error_parent = parent.downgrade();
+                        choose_attachment(
+                            &parent,
+                            guard_for_action.clone(),
+                            Rc::new(move |name, data| {
+                                let change = AttachmentEdit::Replace { index, name, data };
+                                if let Err(error) = stage_attachment(&edits, change) {
+                                    if let Some(parent) = error_parent.upgrade() {
+                                        attachment_error(&parent, &error);
+                                    }
+                                    return;
+                                }
+                                if let Some(row) = row_weak.upgrade() {
+                                    row.set_sensitive(false);
+                                }
+                                if let Some(pending) = pending.upgrade() {
+                                    pending.set_text(&tr("Pending replacement"));
+                                }
+                            }),
+                        );
+                    }),
+                );
+            });
+            let parent = window.downgrade();
+            let guard = guard.clone();
+            let edits = edits.clone();
+            let row_weak = row.downgrade();
+            let pending = pending.downgrade();
+            remove.connect_clicked(move |_| {
+                let Some(parent) = parent.upgrade() else {
+                    return;
+                };
+                let edits = edits.clone();
+                let row_weak = row_weak.clone();
+                let pending = pending.clone();
+                confirm_attachment_action(
+                    &parent,
+                    guard.clone(),
+                    Rc::new(move || {
+                        edits
+                            .borrow_mut()
+                            .push(Some(AttachmentEdit::Remove { index }));
+                        if let Some(row) = row_weak.upgrade() {
+                            row.set_sensitive(false);
+                        }
+                        if let Some(pending) = pending.upgrade() {
+                            pending.set_text(&tr("Pending removal"));
+                        }
+                    }),
+                );
+            });
+        }
+        attachment_rows.append(&row);
+    }
+    body.append(&attachment_rows);
+    let add_attachment = gtk::Button::with_label(&tr("Add attachment"));
+    add_attachment.set_widget_name("attachment-add");
+    let parent = window.downgrade();
+    let add_guard = guard.clone();
+    let add_edits = edits.clone();
+    let rows = attachment_rows.downgrade();
+    add_attachment.connect_clicked(move |_| {
+        let Some(parent) = parent.upgrade() else {
+            return;
+        };
+        let edits = add_edits.clone();
+        let rows = rows.clone();
+        let error_parent = parent.downgrade();
+        choose_attachment(
+            &parent,
+            add_guard.clone(),
+            Rc::new(move |name, data| {
+                let Some(rows) = rows.upgrade() else { return };
+                let change = AttachmentEdit::Add {
+                    name: name.clone(),
+                    data,
+                };
+                let index = match stage_attachment(&edits, change) {
+                    Ok(index) => index,
+                    Err(error) => {
+                        if let Some(parent) = error_parent.upgrade() {
+                            attachment_error(&parent, &error);
+                        }
+                        return;
+                    }
+                };
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                let label = gtk::Label::new(Some(&name));
+                label.set_xalign(0.0);
+                label.set_hexpand(true);
+                row.append(&label);
+                let remove = gtk::Button::with_label(&tr("Remove"));
+                let edits = edits.clone();
+                let row_weak = row.downgrade();
+                remove.connect_clicked(move |_| {
+                    edits.borrow_mut()[index] = None;
+                    if let Some(row) = row_weak.upgrade() {
+                        row.set_visible(false);
+                    }
+                });
+                row.append(&remove);
+                rows.append(&row);
+            }),
+        );
+    });
+    body.append(&add_attachment);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
@@ -360,6 +632,7 @@ pub fn editor(
     margins(&actions, 16);
     actions.set_halign(gtk::Align::End);
     let cancel = gtk::Button::with_label(&tr("Cancel"));
+    cancel.set_widget_name("editor-cancel");
     let save = gtk::Button::with_label(&tr("Save"));
     save.set_widget_name("editor-save");
     save.add_css_class("suggested-action");
@@ -382,6 +655,7 @@ pub fn editor(
     let save_title = title.clone();
     let notes_buffer = notes.buffer();
     let save_notes = notes_buffer.clone();
+    let save_edits = edits.clone();
     save.connect_clicked(move |_| {
         if !guard() || save_title.text().trim().is_empty() {
             return;
@@ -398,9 +672,27 @@ pub fn editor(
         let notes = save_notes
             .text(&save_notes.start_iter(), &save_notes.end_iter(), true)
             .to_string();
-        if on_save(save_title.text().to_string(), values, notes) {
-            if let Some(window) = window_weak.upgrade() {
-                window.close();
+        let changes = save_edits.borrow().iter().flatten().cloned().collect();
+        match on_save(save_title.text().to_string(), values, notes, changes) {
+            Ok(()) => {
+                if let Some(window) = window_weak.upgrade() {
+                    window.close();
+                }
+            }
+            Err(error) => {
+                if let Some(window) = window_weak.upgrade() {
+                    let message =
+                        tr("Cannot save entry: {error}").replace("{error}", &format!("{error:#}"));
+                    let dialog = gtk::MessageDialog::builder()
+                        .transient_for(&window)
+                        .modal(true)
+                        .message_type(gtk::MessageType::Error)
+                        .text(message)
+                        .build();
+                    dialog.add_button(&tr("Close"), gtk::ResponseType::Close);
+                    dialog.connect_response(|dialog, _| dialog.close());
+                    dialog.present();
+                }
             }
         }
     });
@@ -410,6 +702,7 @@ pub fn editor(
             entry.set_text("");
         }
         notes_buffer.set_text("");
+        edits.borrow_mut().clear();
     });
     actions.append(&cancel);
     actions.append(&save);
@@ -703,4 +996,29 @@ pub fn generator(
     window.set_child(Some(&body));
     refresh();
     window
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::*;
+
+    #[test]
+    fn staging_bounds_total_data_and_releases_cancelled_additions() {
+        let edits = RefCell::new(Vec::new());
+        let index = stage_attachment(
+            &edits,
+            AttachmentEdit::Add {
+                name: "large".into(),
+                data: Zeroizing::new(vec![0; MAX_ATTACHMENT]),
+            },
+        )
+        .unwrap();
+        let small = || AttachmentEdit::Add {
+            name: "small".into(),
+            data: Zeroizing::new(vec![1]),
+        };
+        assert!(stage_attachment(&edits, small()).is_err());
+        edits.borrow_mut()[index] = None;
+        assert!(stage_attachment(&edits, small()).is_ok());
+    }
 }

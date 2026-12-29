@@ -84,9 +84,10 @@ recorded in RESEARCH.md establishes:
   experimental synchronization asks for a choice for card/ghost transitions.
 
 IDs are generated as unused positive signed-32-bit integers, checked across all
-root children. Existing IDs are preserved. Unknown XML elements, encrypted
-attachments and other opaque content are retained, but their semantics are not
-implemented. XML lexical details (quote style, prefixes, declaration layout,
+root children. Existing IDs are preserved. Inline files with only a `name`
+attribute are written as zlib-compressed Base64; unsupported file elements and
+other opaque content are retained. External files are not changed. XML lexical
+details (quote style, prefixes, declaration layout,
 CDATA boundaries) are not preserved. Secret field history is retained unchanged;
 a full Windows-compatible history/score calculation is not claimed.
 

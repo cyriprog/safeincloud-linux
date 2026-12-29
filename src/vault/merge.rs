@@ -1,4 +1,4 @@
-use super::{attr, children, flag, known, text, wipe_node, Field, Vault};
+use super::{attachments, attr, children, flag, known, text, wipe_node, Attachment, Field, Vault};
 use crate::services::i18n::tr;
 use anyhow::{bail, ensure, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -19,6 +19,7 @@ pub struct MergeItem {
     pub deleted: bool,
     pub fields: Vec<Field>,
     pub notes: String,
+    pub attachments: Vec<Attachment>,
 }
 
 impl Drop for MergeItem {
@@ -27,6 +28,9 @@ impl Drop for MergeItem {
         self.notes.zeroize();
         for field in &mut self.fields {
             field.value.zeroize();
+        }
+        for attachment in &mut self.attachments {
+            attachment.name.zeroize();
         }
     }
 }
@@ -110,6 +114,7 @@ fn descriptor(element: Option<&&Element>) -> Option<MergeItem> {
             .next()
             .map(text)
             .unwrap_or_default(),
+        attachments: attachments::list(element),
     })
 }
 

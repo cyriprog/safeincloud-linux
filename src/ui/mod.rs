@@ -1427,6 +1427,42 @@ impl Ui {
             group.append(&row);
         }
         self.detail.append(&group);
+        if !card.attachments.is_empty() {
+            self.detail
+                .append(&text(&tr("Attachments"), "section-title"));
+            let attachments = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            attachments.set_widget_name("attachment-list");
+            attachments.add_css_class("card");
+            for attachment in &card.attachments {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                row.add_css_class("field");
+                let label = text(&attachment.name, "");
+                label.set_hexpand(true);
+                label.set_wrap(true);
+                row.append(&label);
+                if attachment.supported {
+                    for (label, open) in [(tr("Export"), false), (tr("Open"), true)] {
+                        let button = gtk::Button::with_label(&label);
+                        button.add_css_class("requires-edit");
+                        button.set_sensitive(!self.state.borrow().busy);
+                        let weak = self.weak.borrow().clone();
+                        let id = card.id.clone();
+                        let name = attachment.name.clone();
+                        let index = attachment.index;
+                        button.connect_clicked(move |_| {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.request_attachment_export(&id, index, &name, open);
+                            }
+                        });
+                        row.append(&button);
+                    }
+                } else {
+                    row.append(&text(&tr("Unsupported attachment"), "muted"));
+                }
+                attachments.append(&row);
+            }
+            self.detail.append(&attachments);
+        }
         let metadata = gtk::Box::new(gtk::Orientation::Vertical, 14);
         metadata.add_css_class("card");
         metadata.add_css_class("metadata");
@@ -1579,6 +1615,111 @@ impl Ui {
         button
     }
 
+    fn request_attachment_export(&self, id: &str, index: usize, name: &str, open: bool) {
+        let guard = self.guard();
+        if !guard() {
+            return;
+        }
+        let snapshot = {
+            let state = self.state.borrow();
+            let Some(vault) = state.vault.as_ref() else {
+                return;
+            };
+            vault.snapshot_digest()
+        };
+        let dialog = gtk::MessageDialog::builder()
+            .transient_for(&self.window)
+            .modal(true)
+            .text(tr("Export attachment?"))
+            .secondary_text(tr("The exported file is stored unencrypted and remains on disk. Other applications may copy it. Existing files are never replaced. A private temporary file may remain after a crash."))
+            .build();
+        dialog.set_application(Some(&self.application));
+        dialog.add_button(&tr("Cancel"), gtk::ResponseType::Cancel);
+        dialog.add_button(&tr("Continue"), gtk::ResponseType::Accept);
+        let weak = self.weak.borrow().clone();
+        let id = id.to_owned();
+        let name = name.to_owned();
+        dialog.connect_response(move |dialog, response| {
+            dialog.close();
+            if response != gtk::ResponseType::Accept || !guard() {
+                return;
+            }
+            let Some(ui) = weak.upgrade() else { return };
+            let chooser = gtk::FileChooserNative::builder()
+                .transient_for(&ui.window)
+                .title(tr("Export attachment"))
+                .action(gtk::FileChooserAction::Save)
+                .accept_label(tr("Export"))
+                .cancel_label(tr("Cancel"))
+                .build();
+            let basename = std::path::Path::new(&name)
+                .file_name()
+                .and_then(|part| part.to_str())
+                .filter(|part| !part.is_empty() && !part.contains('\0'))
+                .unwrap_or("attachment");
+            chooser.set_current_name(basename);
+            let weak = weak.clone();
+            let id = id.clone();
+            let guard = guard.clone();
+            chooser.connect_response(move |chooser, response| {
+                let path = chooser.file().and_then(|file| file.path());
+                chooser.destroy();
+                if response != gtk::ResponseType::Accept || !guard() {
+                    return;
+                }
+                let Some(ui) = weak.upgrade() else { return };
+                let result = (|| -> anyhow::Result<()> {
+                    let path = path.ok_or_else(|| {
+                        anyhow::anyhow!("{}", tr("Choose a local export destination."))
+                    })?;
+                    {
+                        let state = ui.state.borrow();
+                        let vault = state.vault.as_ref().ok_or_else(|| {
+                            anyhow::anyhow!("{}", tr("The database is unavailable."))
+                        })?;
+                        anyhow::ensure!(
+                            vault.snapshot_digest() == snapshot && !vault.dirty,
+                            "{}",
+                            tr("The database changed; select the attachment again.")
+                        );
+                        vault.export_attachment(&id, index, &path)?;
+                    }
+                    if open {
+                        let uri = gio::File::for_path(&path).uri();
+                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>)
+                            .map_err(|error| {
+                                anyhow::anyhow!(
+                                    "{}",
+                                    tr("The file was exported, but could not be opened: {error}")
+                                        .replace("{error}", &error.to_string())
+                                )
+                            })?;
+                    }
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => ui.status.set_text(&tr("Attachment exported in plaintext.")),
+                    Err(error) => {
+                        let message = tr("Attachment operation failed: {error}")
+                            .replace("{error}", &format!("{error:#}"));
+                        ui.status.set_text(&message);
+                        let error_dialog = gtk::MessageDialog::builder()
+                            .transient_for(&ui.window)
+                            .modal(true)
+                            .message_type(gtk::MessageType::Error)
+                            .text(&message)
+                            .build();
+                        error_dialog.add_button(&tr("Close"), gtk::ResponseType::Close);
+                        error_dialog.connect_response(|dialog, _| dialog.close());
+                        error_dialog.present();
+                    }
+                }
+            });
+            chooser.show();
+        });
+        dialog.present();
+    }
+
     fn guard(&self) -> dialogs::Guard {
         let weak = self.weak.borrow().clone();
         let generation = self.state.borrow().generation;
@@ -1621,35 +1762,58 @@ impl Ui {
         let id = card.as_ref().map(|c| c.id.clone());
         let weak = self.weak.borrow().clone();
         let generation = self.state.borrow().generation;
-        let save = Rc::new(move |title: String, fields: Vec<Field>, notes: String| {
-            let Some(ui) = weak.upgrade() else {
-                return false;
-            };
-            let result = {
-                let mut s = ui.state.borrow_mut();
-                if !s.unlocked || s.busy || s.generation != generation {
-                    return false;
+        let baseline = self
+            .state
+            .borrow()
+            .vault
+            .as_ref()
+            .map(Vault::snapshot_digest);
+        let card_revision = match (&id, self.state.borrow().vault.as_ref()) {
+            (Some(id), Some(vault)) => match vault.card_revision(id) {
+                Ok(revision) => Some(revision),
+                Err(error) => {
+                    self.status.set_text(&error.to_string());
+                    return;
                 }
-                s.vault
-                    .as_mut()
-                    .map(|v| v.upsert(id.as_deref(), &title, &fields, &notes))
-            };
-            if let Some(result) = result {
-                match result {
-                    Ok(id) => {
-                        ui.state.borrow_mut().selected = Some(id);
-                        ui.persist();
-                        true
+            },
+            _ => None,
+        };
+        let save = Rc::new(
+            move |title: String,
+                  fields: Vec<Field>,
+                  notes: String,
+                  edits: Vec<vault::AttachmentEdit>| {
+                let Some(ui) = weak.upgrade() else {
+                    anyhow::bail!("{}", tr("The database is unavailable."));
+                };
+                let result = {
+                    let mut s = ui.state.borrow_mut();
+                    if !s.unlocked || s.busy || s.generation != generation {
+                        anyhow::bail!("{}", tr("The session is no longer available."));
                     }
-                    Err(e) => {
-                        ui.status.set_text(&e.to_string());
-                        false
-                    }
-                }
-            } else {
-                false
-            }
-        });
+                    s.vault.as_mut().map(|v| {
+                        anyhow::ensure!(
+                            Some(v.snapshot_digest()) == baseline,
+                            "{}",
+                            tr("The database changed; reopen the editor.")
+                        );
+                        if let Some(id) = id.as_deref() {
+                            anyhow::ensure!(
+                                Some(v.card_revision(id)?) == card_revision,
+                                "{}",
+                                tr("The database changed; reopen the editor.")
+                            );
+                        }
+                        v.upsert_with_attachments(id.as_deref(), &title, &fields, &notes, &edits)
+                    })
+                };
+                let id = result
+                    .ok_or_else(|| anyhow::anyhow!("{}", tr("The database is unavailable.")))??;
+                ui.state.borrow_mut().selected = Some(id);
+                ui.persist();
+                Ok(())
+            },
+        );
         let dialog = dialogs::editor(
             self.window.upcast_ref(),
             card,
@@ -1750,6 +1914,22 @@ impl Ui {
         if !item.notes.is_empty() {
             container.append(&text(&tr("Note"), "muted"));
             container.append(&self.merge_secret_view(&item.notes));
+        }
+        if item.kind == "card" {
+            container.append(&text(&tr("Attachments"), "muted"));
+            if item.attachments.is_empty() {
+                container.append(&text(&tr("No attachments"), ""));
+            } else {
+                for attachment in &item.attachments {
+                    container.append(&text(&attachment.name, ""));
+                }
+            }
+            let warning = text(
+                &tr("Choosing this version replaces all attachments."),
+                "muted",
+            );
+            warning.set_wrap(true);
+            container.append(&warning);
         }
         container
     }
@@ -2616,9 +2796,9 @@ impl Ui {
             self.window.upcast_ref(),
             None,
             self.guard(),
-            Rc::new(move |_, fields, _| {
+            Rc::new(move |_, fields, _, _| {
                 *captured.borrow_mut() = Some(fields);
-                true
+                Ok(())
             }),
             self.copy_callback(),
         );
@@ -2874,6 +3054,110 @@ mod tests {
 
     #[test]
     #[ignore = "requires a graphical display"]
+    fn attachment_list_and_edit_confirmation() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.AttachmentTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let xml = br#"<database><card id="7" title="Test"><file name="test">eJwrSS0uAQAEXQHB</file><file name="remote" external="42"/></card></database>"#;
+        let encrypted = vault::encrypt(xml, "test-only", 2).unwrap();
+        let vault = Vault::from_encrypted("unused", &encrypted, "test-only").unwrap();
+        let card = vault.cards().remove(0);
+        let ui = Ui::new(&application, Arguments::default());
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault = Some(vault);
+            state.unlocked = true;
+            state.selected = Some(card.id.clone());
+        }
+        ui.show_detail();
+        assert!(named(ui.detail.upcast_ref(), "attachment-list").is_some());
+
+        let saved = Rc::new(RefCell::new(None));
+        let make_editor = || {
+            let captured = saved.clone();
+            dialogs::editor(
+                ui.window.upcast_ref(),
+                Some(card.clone()),
+                Rc::new(|| true),
+                Rc::new(move |_, _, _, edits| {
+                    *captured.borrow_mut() = Some(edits);
+                    Ok(())
+                }),
+                Rc::new(|_| {}),
+            )
+        };
+        let editor = make_editor();
+        editor.present();
+        assert!(named(editor.upcast_ref(), "attachment-remove-1").is_none());
+        let remove = named(editor.upcast_ref(), "attachment-remove-0")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        remove.emit_clicked();
+        let confirmation = gtk::Window::list_toplevels()
+            .into_iter()
+            .find(|window| window.widget_name() == "attachment-confirmation")
+            .unwrap()
+            .downcast::<gtk::MessageDialog>()
+            .unwrap();
+        confirmation.response(gtk::ResponseType::Cancel);
+        assert!(remove.is_sensitive());
+        remove.emit_clicked();
+        let confirmation = gtk::Window::list_toplevels()
+            .into_iter()
+            .find(|window| window.widget_name() == "attachment-confirmation" && window.is_visible())
+            .unwrap()
+            .downcast::<gtk::MessageDialog>()
+            .unwrap();
+        confirmation.response(gtk::ResponseType::Accept);
+        assert!(!remove.is_sensitive());
+        named(editor.upcast_ref(), "editor-cancel")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        assert!(saved.borrow().is_none());
+        assert_eq!(
+            ui.state.borrow().vault.as_ref().unwrap().cards()[0]
+                .attachments
+                .len(),
+            2
+        );
+        editor.destroy();
+
+        let editor = make_editor();
+        editor.present();
+        named(editor.upcast_ref(), "attachment-remove-0")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        let confirmation = gtk::Window::list_toplevels()
+            .into_iter()
+            .find(|window| window.widget_name() == "attachment-confirmation" && window.is_visible())
+            .unwrap()
+            .downcast::<gtk::MessageDialog>()
+            .unwrap();
+        confirmation.response(gtk::ResponseType::Accept);
+        named(editor.upcast_ref(), "editor-save")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        assert!(matches!(
+            saved.borrow().as_ref().unwrap().as_slice(),
+            [vault::AttachmentEdit::Remove { index: 0 }]
+        ));
+        editor.destroy();
+        ui.state.borrow_mut().unlocked = false;
+        ui.window.close();
+    }
+
+    #[test]
+    #[ignore = "requires a graphical display"]
     fn totp_view_copy_and_editor() {
         gtk::init().unwrap();
         let application = gtk::Application::builder()
@@ -2970,9 +3254,9 @@ mod tests {
             ui.window.upcast_ref(),
             Some(card),
             Rc::new(|| true),
-            Rc::new(move |_, fields, _| {
+            Rc::new(move |_, fields, _, _| {
                 *captured.borrow_mut() = Some(fields);
-                true
+                Ok(())
             }),
             Rc::new(|_| {}),
         );
@@ -3215,9 +3499,9 @@ mod tests {
             ui.window.upcast_ref(),
             Some(card),
             Rc::new(|| true),
-            Rc::new(move |_, fields, _| {
+            Rc::new(move |_, fields, _, _| {
                 *captured.borrow_mut() = Some(fields);
-                true
+                Ok(())
             }),
             Rc::new(|_| {}),
         );

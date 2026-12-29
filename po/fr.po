@@ -911,3 +911,124 @@ msgid "{count} second"
 msgid_plural "{count} seconds"
 msgstr[0] "{count} seconde"
 msgstr[1] "{count} secondes"
+
+msgid "Attachments"
+msgstr "Pièces jointes"
+
+msgid "No attachments"
+msgstr "Aucune pièce jointe"
+
+msgid "Choosing this version replaces all attachments."
+msgstr "Choisir cette version remplace toutes les pièces jointes."
+
+msgid "Add attachment"
+msgstr "Ajouter une pièce jointe"
+
+msgid "Choose attachment"
+msgstr "Choisir une pièce jointe"
+
+msgid "Unsupported attachment"
+msgstr "Pièce jointe non prise en charge"
+
+msgid "Replace"
+msgstr "Remplacer"
+
+msgid "Remove"
+msgstr "Supprimer"
+
+msgid "Pending replacement"
+msgstr "Remplacement en attente"
+
+msgid "Pending removal"
+msgstr "Suppression en attente"
+
+msgid "Change this attachment?"
+msgstr "Modifier cette pièce jointe ?"
+
+msgid "The change will be applied when you save the entry."
+msgstr "La modification sera appliquée lors de l’enregistrement de la fiche."
+
+msgid "Choose a local file."
+msgstr "Choisissez un fichier local."
+
+msgid "Choose a regular file."
+msgstr "Choisissez un fichier ordinaire."
+
+msgid "The filename is not valid UTF-8."
+msgstr "Le nom du fichier n’est pas valide en UTF-8."
+
+msgid "Attachment exceeds the size limit."
+msgstr "La pièce jointe dépasse la taille maximale."
+
+msgid "Attachment name is empty."
+msgstr "Le nom de la pièce jointe est vide."
+
+msgid "Attachment no longer exists."
+msgstr "La pièce jointe n’existe plus."
+
+msgid "Attachment was changed more than once."
+msgstr "La pièce jointe a été modifiée plusieurs fois."
+
+msgid "This attachment is not supported."
+msgstr "Cette pièce jointe n’est pas prise en charge."
+
+msgid "Invalid attachment encoding."
+msgstr "L’encodage de la pièce jointe est invalide."
+
+msgid "Invalid compressed attachment."
+msgstr "La pièce jointe compressée est invalide."
+
+msgid "Truncated compressed attachment."
+msgstr "La pièce jointe compressée est tronquée."
+
+msgid "Trash entries are read-only."
+msgstr "Les fiches de la corbeille sont en lecture seule."
+
+msgid "Multiple cards have the same ID."
+msgstr "Plusieurs fiches ont le même identifiant."
+
+msgid "Export attachment?"
+msgstr "Exporter la pièce jointe ?"
+
+msgid "Export attachment"
+msgstr "Exporter la pièce jointe"
+
+msgid "The exported file is stored unencrypted and remains on disk. Other applications may copy it. Existing files are never replaced. A private temporary file may remain after a crash."
+msgstr "Le fichier exporté est enregistré en clair et reste sur le disque. D’autres applications peuvent le copier. Les fichiers existants ne sont jamais remplacés. Un fichier temporaire privé peut rester après un plantage."
+
+msgid "Attachment exported in plaintext."
+msgstr "Pièce jointe exportée en clair."
+
+msgid "Cannot create the attachment export."
+msgstr "Impossible de créer le fichier d’export de la pièce jointe."
+
+msgid "Cannot write the attachment export."
+msgstr "Impossible d’écrire le fichier d’export de la pièce jointe."
+
+msgid "Cannot export the attachment; the destination may already exist."
+msgstr "Impossible d’exporter la pièce jointe ; la destination existe peut-être déjà."
+
+msgid "The database changed; select the attachment again."
+msgstr "Le coffre a changé ; sélectionnez à nouveau la pièce jointe."
+
+msgid "The database changed; reopen the editor."
+msgstr "Le coffre a changé ; rouvrez l’éditeur."
+
+msgid "The session is no longer available."
+msgstr "La session n’est plus disponible."
+
+#, rust-format
+msgid "Cannot import attachment: {error}"
+msgstr "Impossible d’importer la pièce jointe : {error}"
+
+#, rust-format
+msgid "Cannot save entry: {error}"
+msgstr "Impossible d’enregistrer la fiche : {error}"
+
+#, rust-format
+msgid "Attachment operation failed: {error}"
+msgstr "L’opération sur la pièce jointe a échoué : {error}"
+
+#, rust-format
+msgid "The file was exported, but could not be opened: {error}"
+msgstr "Le fichier a été exporté, mais n’a pas pu être ouvert : {error}"
