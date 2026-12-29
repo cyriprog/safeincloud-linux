@@ -147,8 +147,9 @@ email, website or phone value type in some cases.
 
 The Linux reader treats fields marked `password="true"` as passwords regardless
 of their stored type, including in the detail view, editor, search and website
-icon lookup. It preserves the original type when saving. The debug export masks
-field values regardless of their type.
+icon lookup, except that `one_time_password` fields show a generated TOTP code
+and edit the underlying key. The original type and password flag are preserved
+when saving. The debug export masks field values regardless of their type.
 
 Windows reads an element's string value through `XElement.Value`, whereas this
 Linux reader displays only leading text before the first child element. The

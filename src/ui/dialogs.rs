@@ -208,7 +208,28 @@ pub fn editor(
         input.set_text(&field.value);
         field.value.zeroize();
         row.append(&input);
-        if secret(field.effective_kind()) {
+        if field.kind.eq_ignore_ascii_case("one_time_password") {
+            input.set_widget_name(&format!("editor-totp-{}", fields.len()));
+            input.set_visibility(false);
+            input.set_input_purpose(gtk::InputPurpose::Password);
+            route_secret_clipboard(&input, guard.clone(), on_copy.clone());
+            let focus = gtk::EventControllerFocus::new();
+            let input_weak = input.downgrade();
+            let focus_guard = guard.clone();
+            focus.connect_enter(move |_| {
+                if let Some(input) = input_weak.upgrade() {
+                    input.set_visibility(focus_guard());
+                }
+            });
+            let input_weak = input.downgrade();
+            focus.connect_leave(move |_| {
+                if let Some(input) = input_weak.upgrade() {
+                    input.set_visibility(false);
+                }
+            });
+            input.add_controller(focus);
+            body.append(&row);
+        } else if secret(field.effective_kind()) {
             input.set_widget_name(&format!("editor-password-{password_index}"));
             password_index += 1;
             input.set_visibility(false);
@@ -272,6 +293,7 @@ pub fn editor(
             let kind = kind.to_lowercase();
             !password
                 && !secret(&kind)
+                && kind != "one_time_password"
                 && (kind == "login"
                     || kind == "email"
                     || name.contains("login")

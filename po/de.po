@@ -1,6 +1,17 @@
 msgid ""
 msgstr "Project-Id-Version: safeincloud-linux 1.0\nPO-Revision-Date: 2026-12-23 19:00+0100\nLast-Translator: SafeInCloud Linux contributors\nLanguage-Team: German\nLanguage: de\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Invalid or unsupported TOTP configuration."
+msgstr "Ungültige oder nicht unterstützte TOTP-Konfiguration."
+
+msgid "Cannot calculate TOTP: system clock is invalid."
+msgstr "TOTP kann nicht berechnet werden: Die Systemuhr ist ungültig."
+
+msgid "{count} second remaining"
+msgid_plural "{count} seconds remaining"
+msgstr[0] "{count} Sekunde verbleibt"
+msgstr[1] "{count} Sekunden verbleiben"
+
 msgid "Debug menu"
 msgstr "Debug-Menü"
 

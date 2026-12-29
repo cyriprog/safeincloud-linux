@@ -106,6 +106,15 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
   und das Masterpasswort lokal eingeben.
 - **Bearbeiten:** Eintrag wählen, **Bearbeiten**, Doppelklick oder Strg+E;
   **Speichern** aktualisiert den gleichen verschlüsselten Eintrag samt Backup.
+- **TOTP:** Felder vom Typ `one_time_password` zeigen den aktuellen Code und
+  seine verbleibende Gültigkeit. Ein Klick auf den Code oder die Kopierschaltfläche
+  kopiert den aktuellen Code. Im Editor ist der ursprüngliche Schlüssel bzw.
+  die URI nur sichtbar, solange das Feld den Fokus hat. Unterstützt werden
+  Base32-Schlüssel und `otpauth://totp`-URIs mit SHA1, SHA256 oder SHA512,
+  6–8 Stellen und eigener Periode. Ungültige oder nicht unterstützte Werte
+  werden gemeldet, ohne den Schlüssel anzuzeigen oder zu kopieren. Die
+  Kompatibilität mit allen TOTP-Darstellungen offizieller Clients ist nicht
+  nachgewiesen.
 - **Ablaufdaten:** In der Seitenleiste **Ablaufdaten** wählen, um aktive
   Einträge anzuzeigen, die bereits abgelaufen sind oder innerhalb von 30 Tagen
   ablaufen. Erkannt werden `expiry`-Felder und passende `date`-Felder. Der

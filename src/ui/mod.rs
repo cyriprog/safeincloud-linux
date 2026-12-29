@@ -9,6 +9,7 @@ use safeincloud_linux::{
         favicons,
         i18n::{ntr, tr},
         session::{self, Recovery},
+        totp,
     },
     sync::{
         drive::{Candidate, Drive, DriveSession, PendingMerge, SyncResult},
@@ -112,6 +113,17 @@ fn text(value: &str, class: &str) -> gtk::Label {
         label.add_css_class(class);
     }
     label
+}
+
+fn set_totp_label(button: &gtk::Button, value: &str) {
+    if button.label().as_deref() == Some(value) {
+        return;
+    }
+    button.set_label(value);
+    if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+    }
 }
 
 fn action(value: &str, icon: &str) -> gtk::Button {
@@ -1115,6 +1127,161 @@ impl Ui {
         box_
     }
 
+    fn totp_row(&self, field: &Field) -> gtk::Box {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.add_css_class("field");
+        let values = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        values.set_hexpand(true);
+        values.append(&text(&field.name, "muted"));
+        let value = gtk::Button::new();
+        value.set_widget_name("totp-value");
+        value.add_css_class("credential-value");
+        value.add_css_class("flat");
+        value.set_halign(gtk::Align::Fill);
+        value.set_tooltip_text(Some(&tr(
+            "Click to copy · Clipboard is cleared after 30 seconds",
+        )));
+        values.append(&value);
+        row.append(&values);
+
+        let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
+        copy.set_widget_name("totp-copy");
+        copy.add_css_class("flat");
+        copy.set_tooltip_text(Some(&tr("Copy")));
+
+        let Ok(totp) = totp::Totp::parse(&field.value) else {
+            set_totp_label(&value, &tr("Invalid or unsupported TOTP configuration."));
+            value.set_sensitive(false);
+            copy.set_sensitive(false);
+            row.append(&copy);
+            return row;
+        };
+        let totp = Rc::new(totp);
+        let progress = gtk::DrawingArea::new();
+        progress.set_widget_name("totp-progress");
+        progress.set_size_request(20, 20);
+        progress.set_valign(gtk::Align::Center);
+        let fraction = Rc::new(Cell::new(0.0_f64));
+        let draw_fraction = fraction.clone();
+        progress.set_draw_func(move |area, context, width, height| {
+            let color = area.style_context().color();
+            let (red, green, blue) = (
+                f64::from(color.red()),
+                f64::from(color.green()),
+                f64::from(color.blue()),
+            );
+            let radius = f64::from(width.min(height)) / 2.0 - 2.0;
+            let center = (f64::from(width) / 2.0, f64::from(height) / 2.0);
+            context.set_line_width(3.0);
+            context.set_source_rgba(red, green, blue, 0.2);
+            context.arc(center.0, center.1, radius, 0.0, std::f64::consts::TAU);
+            if let Err(error) = context.stroke() {
+                eprintln!("Cannot draw TOTP indicator: {error}");
+            }
+            context.set_source_rgba(red, green, blue, 1.0);
+            let start = -std::f64::consts::FRAC_PI_2;
+            context.arc(
+                center.0,
+                center.1,
+                radius,
+                start,
+                start + std::f64::consts::TAU * draw_fraction.get(),
+            );
+            if let Err(error) = context.stroke() {
+                eprintln!("Cannot draw TOTP indicator: {error}");
+            }
+        });
+        row.append(&progress);
+        let remaining = text("", "muted");
+        remaining.set_widget_name("totp-remaining");
+        row.append(&remaining);
+        row.append(&copy);
+
+        let copy_code: Rc<dyn Fn()> = {
+            let weak = self.weak.borrow().clone();
+            let totp = totp.clone();
+            Rc::new(move || {
+                if let Some(ui) = weak.upgrade() {
+                    match totp.now() {
+                        Ok(code) => ui.copy_value(&code.value),
+                        Err(_) => ui
+                            .status
+                            .set_text(&tr("Cannot calculate TOTP: system clock is invalid.")),
+                    }
+                }
+            })
+        };
+        let click = copy_code.clone();
+        value.connect_clicked(move |_| click());
+        copy.connect_clicked(move |_| copy_code());
+
+        let update = {
+            let value = value.downgrade();
+            let copy = copy.downgrade();
+            let progress = progress.downgrade();
+            let remaining = remaining.downgrade();
+            let totp = Rc::downgrade(&totp);
+            let weak = self.weak.borrow().clone();
+            move || {
+                let (
+                    Some(ui),
+                    Some(value),
+                    Some(copy),
+                    Some(progress),
+                    Some(remaining),
+                    Some(totp),
+                ) = (
+                    weak.upgrade(),
+                    value.upgrade(),
+                    copy.upgrade(),
+                    progress.upgrade(),
+                    remaining.upgrade(),
+                    totp.upgrade(),
+                )
+                else {
+                    return glib::ControlFlow::Break;
+                };
+                if !ui.state.borrow().unlocked {
+                    return glib::ControlFlow::Break;
+                }
+                match totp.now() {
+                    Ok(code) => {
+                        set_totp_label(&value, &code.value);
+                        value.set_sensitive(true);
+                        copy.set_sensitive(true);
+                        progress.set_visible(true);
+                        remaining.set_visible(true);
+                        fraction.set(code.remaining as f64 / code.period as f64);
+                        let description = ntr(
+                            "{count} second remaining",
+                            "{count} seconds remaining",
+                            code.remaining,
+                        )
+                        .replace("{count}", &code.remaining.to_string());
+                        progress.set_tooltip_text(Some(&description));
+                        remaining.set_text(&format!("{} s", code.remaining));
+                        remaining.set_tooltip_text(Some(&description));
+                        progress.queue_draw();
+                    }
+                    Err(_) => {
+                        set_totp_label(
+                            &value,
+                            &tr("Cannot calculate TOTP: system clock is invalid."),
+                        );
+                        value.set_sensitive(false);
+                        copy.set_sensitive(false);
+                        progress.set_visible(false);
+                        remaining.set_visible(false);
+                    }
+                }
+                glib::ControlFlow::Continue
+            }
+        };
+        update();
+        glib::timeout_add_local(Duration::from_millis(250), update);
+        row
+    }
+
     fn show_detail(&self) {
         clear(&self.detail);
         let Some(card) = self.current_card() else {
@@ -1158,6 +1325,10 @@ impl Ui {
         let group = gtk::Box::new(gtk::Orientation::Vertical, 0);
         group.add_css_class("card");
         for field in &card.fields {
+            if field.kind.eq_ignore_ascii_case("one_time_password") {
+                group.append(&self.totp_row(field));
+                continue;
+            }
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             row.add_css_class("field");
             let values = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -2700,6 +2871,203 @@ pub fn run(args: Arguments) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn totp_view_copy_and_editor() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.TotpTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let xml = br#"<database><card id="7" title="Test"><field name="TOTP" type="one_time_password" password="true">otpauth://totp/Test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&amp;period=2</field></card></database>"#;
+        let encrypted = vault::encrypt(xml, "test-only", 2).unwrap();
+        let vault = Vault::from_encrypted("unused", &encrypted, "test-only").unwrap();
+        let card = vault.cards().remove(0);
+        let ui = Ui::new(&application, Arguments::default());
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault = Some(vault);
+            state.unlocked = true;
+            state.selected = Some(card.id.clone());
+        }
+        ui.show_detail();
+        ui.stack.set_visible_child_name("main");
+        let context = glib::MainContext::default();
+        while context.pending() {
+            context.iteration(false);
+        }
+        let value = named(ui.detail.upcast_ref(), "totp-value")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        let copy = named(ui.detail.upcast_ref(), "totp-copy")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        let remaining = named(ui.detail.upcast_ref(), "totp-remaining")
+            .unwrap()
+            .downcast::<gtk::Label>()
+            .unwrap();
+        let progress = named(ui.detail.upcast_ref(), "totp-progress").unwrap();
+        assert!(progress.is_mapped());
+        assert!(!remaining.text().is_empty());
+        assert!(named(ui.detail.upcast_ref(), "secret-value").is_none());
+        let generator = totp::Totp::parse(&card.fields[0].value).unwrap();
+        for button in [&value, &copy] {
+            let before = generator.now().unwrap().value;
+            button.emit_clicked();
+            let copied = context
+                .block_on(ui.window.clipboard().read_text_future())
+                .unwrap()
+                .unwrap();
+            let after = generator.now().unwrap().value;
+            assert!(copied == before || copied == after);
+            assert_ne!(copied.as_str(), card.fields[0].value);
+        }
+        let first = value.label().unwrap();
+        let first_remaining = remaining.text();
+        let mut countdown_changed = false;
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while (value.label().as_ref() == Some(&first) || !countdown_changed)
+            && Instant::now() < deadline
+        {
+            while context.pending() {
+                context.iteration(false);
+            }
+            countdown_changed |= remaining.text() != first_remaining;
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_ne!(value.label().as_ref(), Some(&first));
+        assert!(countdown_changed);
+        let before = generator.now().unwrap().value;
+        copy.emit_clicked();
+        let copied = context
+            .block_on(ui.window.clipboard().read_text_future())
+            .unwrap()
+            .unwrap();
+        let after = generator.now().unwrap().value;
+        assert!(copied == before || copied == after);
+
+        let invalid = ui.totp_row(&Field {
+            name: "Invalid".into(),
+            kind: "one_time_password".into(),
+            password: false,
+            value: "invalid!".into(),
+        });
+        assert!(!named(invalid.upcast_ref(), "totp-value")
+            .unwrap()
+            .is_sensitive());
+        assert!(!named(invalid.upcast_ref(), "totp-copy")
+            .unwrap()
+            .is_sensitive());
+        assert!(named(invalid.upcast_ref(), "totp-progress").is_none());
+
+        let saved = Rc::new(RefCell::new(None));
+        let captured = saved.clone();
+        let editor = dialogs::editor(
+            ui.window.upcast_ref(),
+            Some(card),
+            Rc::new(|| true),
+            Rc::new(move |_, fields, _| {
+                *captured.borrow_mut() = Some(fields);
+                true
+            }),
+            Rc::new(|_| {}),
+        );
+        editor.present();
+        let input = named(editor.upcast_ref(), "editor-totp-0")
+            .unwrap()
+            .downcast::<gtk::Entry>()
+            .unwrap();
+        let title = named(editor.upcast_ref(), "editor-title")
+            .unwrap()
+            .downcast::<gtk::Entry>()
+            .unwrap();
+        while context.pending() {
+            context.iteration(false);
+        }
+        assert!(!input.property::<bool>("visibility"));
+        assert!(input.grab_focus());
+        while context.pending() {
+            context.iteration(false);
+        }
+        assert!(input.property::<bool>("visibility"));
+        input.set_text("MZXW6===");
+        assert!(title.grab_focus());
+        while context.pending() {
+            context.iteration(false);
+        }
+        assert!(!input.property::<bool>("visibility"));
+        named(editor.upcast_ref(), "editor-save")
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap()
+            .emit_clicked();
+        let fields = saved.borrow();
+        let fields = fields.as_ref().unwrap();
+        assert_eq!(fields[0].value, "MZXW6===");
+        assert_eq!(fields[0].kind, "one_time_password");
+        assert!(fields[0].password);
+        ui.state
+            .borrow_mut()
+            .vault
+            .as_mut()
+            .unwrap()
+            .upsert(Some("7"), "Test", fields, "")
+            .unwrap();
+        let restored = ui.state.borrow().vault.as_ref().unwrap().cards();
+        assert_eq!(restored[0].fields[0].value, "MZXW6===");
+        assert_eq!(restored[0].fields[0].kind, "one_time_password");
+        assert!(restored[0].fields[0].password);
+        editor.destroy();
+        ui.state.borrow_mut().unlocked = false;
+        ui.clear_clipboard();
+        clear(&ui.detail);
+        assert!(ui.state.borrow().clipboard.is_none());
+        assert!(ui.detail.first_child().is_none());
+        ui.window.close();
+    }
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn totp_lock_clears_session() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.TotpLockTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let xml = br#"<database><card id="7" title="Test"><field name="TOTP" type="one_time_password">GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ</field></card></database>"#;
+        let encrypted = vault::encrypt(xml, "test-only", 2).unwrap();
+        let vault = Vault::from_encrypted("unused", &encrypted, "test-only").unwrap();
+        let ui = Ui::new(
+            &application,
+            Arguments {
+                smoke: true,
+                ..Arguments::default()
+            },
+        );
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault = Some(vault);
+            state.unlocked = true;
+            state.selected = Some("7".into());
+        }
+        ui.show_detail();
+        let value = named(ui.detail.upcast_ref(), "totp-value").unwrap();
+        let weak_value = value.downgrade();
+        value.downcast::<gtk::Button>().unwrap().emit_clicked();
+        assert!(ui.state.borrow().clipboard.is_some());
+        ui.lock();
+        assert!(!ui.state.borrow().unlocked);
+        assert!(ui.state.borrow().vault.is_none());
+        assert!(ui.state.borrow().clipboard.is_none());
+        assert!(ui.detail.first_child().is_none());
+        assert!(weak_value.upgrade().is_none());
+        ui.window.close();
+    }
 
     #[test]
     #[ignore = "requires a graphical display"]
