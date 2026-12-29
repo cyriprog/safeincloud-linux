@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use xmltree::{Element, XMLNode};
 use zeroize::Zeroizing;
 
+mod attachments;
 mod expiration;
 #[cfg(debug_assertions)]
 mod export;
@@ -18,6 +19,7 @@ mod model;
 mod storage;
 mod xml;
 
+pub use attachments::{Attachment, AttachmentEdit, MAX_ATTACHMENT};
 use expiration::{expiration_for_card, unix_time_millis};
 pub use format::{decrypt, encrypt};
 pub(crate) use merge::MergeOutcome;
@@ -102,6 +104,7 @@ impl Vault {
                 expiration: expiration_for_card(e, now_millis),
                 notes: children(e, "notes").next().map(text).unwrap_or_default(),
                 label_ids: children(e, "label_id").map(text).collect(),
+                attachments: attachments::list(e),
             })
             .collect()
     }

@@ -106,6 +106,16 @@ their syntax with `msgfmt --check`.
   enter the master password locally.
 - **Edit:** select an entry, then choose **Edit**, double-click or press
   Ctrl+E; **Save** updates the same encrypted entry and creates a backup.
+- **Attachments:** the detail view lists file attachments. Inline files can be
+  exported or opened after an explicit export; the destination is plaintext,
+  must not already exist and is created with private permissions. An external
+  application may keep copies; a crash during export may leave a private
+  temporary file in the destination directory. Add, replace or remove inline
+  files in the editor; changes are applied only on **Save**. Unsupported and external file
+  references are displayed but cannot be changed. Decompressed files are
+  limited to 64 MiB, as is the total new data in one edit; the existing
+  database limits also apply. Compatibility
+  with all official clients and attachment formats is not established.
 - **TOTP:** `one_time_password` fields show the current code and its remaining
   validity. Clicking the code or copy button copies the current code. In the
   editor, the original key or URI is visible only while its field has focus.

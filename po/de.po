@@ -911,3 +911,124 @@ msgid "{count} second"
 msgid_plural "{count} seconds"
 msgstr[0] "{count} Sekunde"
 msgstr[1] "{count} Sekunden"
+
+msgid "Attachments"
+msgstr "Anhänge"
+
+msgid "No attachments"
+msgstr "Keine Anhänge"
+
+msgid "Choosing this version replaces all attachments."
+msgstr "Die Auswahl dieser Version ersetzt alle Anhänge."
+
+msgid "Add attachment"
+msgstr "Anhang hinzufügen"
+
+msgid "Choose attachment"
+msgstr "Anhang auswählen"
+
+msgid "Unsupported attachment"
+msgstr "Nicht unterstützter Anhang"
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Pending replacement"
+msgstr "Ersetzung ausstehend"
+
+msgid "Pending removal"
+msgstr "Entfernung ausstehend"
+
+msgid "Change this attachment?"
+msgstr "Diesen Anhang ändern?"
+
+msgid "The change will be applied when you save the entry."
+msgstr "Die Änderung wird beim Speichern des Eintrags übernommen."
+
+msgid "Choose a local file."
+msgstr "Eine lokale Datei auswählen."
+
+msgid "Choose a regular file."
+msgstr "Eine reguläre Datei auswählen."
+
+msgid "The filename is not valid UTF-8."
+msgstr "Der Dateiname ist kein gültiges UTF-8."
+
+msgid "Attachment exceeds the size limit."
+msgstr "Der Anhang überschreitet die Größenbegrenzung."
+
+msgid "Attachment name is empty."
+msgstr "Der Name des Anhangs ist leer."
+
+msgid "Attachment no longer exists."
+msgstr "Der Anhang existiert nicht mehr."
+
+msgid "Attachment was changed more than once."
+msgstr "Der Anhang wurde mehrfach geändert."
+
+msgid "This attachment is not supported."
+msgstr "Dieser Anhang wird nicht unterstützt."
+
+msgid "Invalid attachment encoding."
+msgstr "Ungültige Kodierung des Anhangs."
+
+msgid "Invalid compressed attachment."
+msgstr "Ungültiger komprimierter Anhang."
+
+msgid "Truncated compressed attachment."
+msgstr "Unvollständiger komprimierter Anhang."
+
+msgid "Trash entries are read-only."
+msgstr "Einträge im Papierkorb sind schreibgeschützt."
+
+msgid "Multiple cards have the same ID."
+msgstr "Mehrere Karten haben dieselbe ID."
+
+msgid "Export attachment?"
+msgstr "Anhang exportieren?"
+
+msgid "Export attachment"
+msgstr "Anhang exportieren"
+
+msgid "The exported file is stored unencrypted and remains on disk. Other applications may copy it. Existing files are never replaced. A private temporary file may remain after a crash."
+msgstr "Die exportierte Datei wird unverschlüsselt gespeichert und bleibt auf dem Datenträger. Andere Anwendungen können sie kopieren. Vorhandene Dateien werden nie ersetzt. Nach einem Absturz kann eine private temporäre Datei zurückbleiben."
+
+msgid "Attachment exported in plaintext."
+msgstr "Anhang unverschlüsselt exportiert."
+
+msgid "Cannot create the attachment export."
+msgstr "Die Exportdatei für den Anhang kann nicht erstellt werden."
+
+msgid "Cannot write the attachment export."
+msgstr "Die Exportdatei für den Anhang kann nicht geschrieben werden."
+
+msgid "Cannot export the attachment; the destination may already exist."
+msgstr "Der Anhang kann nicht exportiert werden; das Ziel existiert möglicherweise bereits."
+
+msgid "The database changed; select the attachment again."
+msgstr "Die Datenbank wurde geändert; wählen Sie den Anhang erneut aus."
+
+msgid "The database changed; reopen the editor."
+msgstr "Die Datenbank wurde geändert; öffnen Sie den Editor erneut."
+
+msgid "The session is no longer available."
+msgstr "Die Sitzung ist nicht mehr verfügbar."
+
+#, rust-format
+msgid "Cannot import attachment: {error}"
+msgstr "Der Anhang kann nicht importiert werden: {error}"
+
+#, rust-format
+msgid "Cannot save entry: {error}"
+msgstr "Der Eintrag kann nicht gespeichert werden: {error}"
+
+#, rust-format
+msgid "Attachment operation failed: {error}"
+msgstr "Die Anhangsaktion ist fehlgeschlagen: {error}"
+
+#, rust-format
+msgid "The file was exported, but could not be opened: {error}"
+msgstr "Die Datei wurde exportiert, konnte aber nicht geöffnet werden: {error}"

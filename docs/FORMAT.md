@@ -93,9 +93,13 @@ For example, this is fictional data:
 
 Unknown elements, namespaced extensions, attributes, comments and processing
 instructions are retained when editing, rather than interpreted as known
-content. Attachment and history semantics and newer features are not
-implemented. Permanent deletion wipes the removed
-card subtree in memory and leaves a `<ghost>` tombstone with the same ID and
+content. Inline file attachments with only a `name` attribute and text content
+are decoded as Base64 (including whitespace) followed by zlib. Their
+decompressed size is limited to 64 MiB, and the existing database limits also
+apply. Other file representations are shown as unsupported and preserved
+without modification. The total new attachment data staged in one edit is
+also limited to 64 MiB. Images and history remain opaque. Permanent deletion
+wipes the removed card subtree in memory and leaves a `<ghost>` tombstone with the same ID and
 deletion-time `time_stamp`/`first_stamp` values. Experimental synchronization
 selects whole items and requires explicit choices for card/ghost transitions;
 see [WRITING.md](WRITING.md). Serialization does
@@ -155,6 +159,13 @@ Windows reads an element's string value through `XElement.Value`, whereas this
 Linux reader displays only leading text before the first child element. The
 Windows observations above do not establish which elements or attributes are
 mandatory, all valid values, or compatibility with other client versions.
+
+A user-provided disposable vault created with an official client contained
+three inline files, including an empty file and wrapped Base64. The Linux client
+read them, then wrote a separate copy with one addition, one replacement and
+one removal. The user confirmed that the official client could open the copy
+and read the added, replaced and remaining files. The client version was not
+recorded; this is a limited interoperability check, not a complete specification.
 
 #### Expiry dates
 

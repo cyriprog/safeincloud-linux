@@ -25,6 +25,7 @@ pub struct Card {
     pub archived: bool,
     pub deleted: bool,
     pub label_ids: Vec<String>,
+    pub attachments: Vec<super::Attachment>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Expiration {

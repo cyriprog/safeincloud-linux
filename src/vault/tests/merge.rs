@@ -1,6 +1,38 @@
 use super::*;
 
 #[test]
+fn conflicting_attachments_are_visible_and_selected_with_the_entire_card() {
+    let base = encrypt(br#"<database><card id="1" title="Base"><file name="base">eJwrSS0uAQAEXQHB</file></card></database>"#, PASSWORD, 2).unwrap();
+    let local = encrypt(br#"<database><card id="1" title="Local"><file name="local">eJwrSS0uAQAEXQHB</file></card></database>"#, PASSWORD, 2).unwrap();
+    let remote = encrypt(br#"<database><card id="1" title="Remote"><file name="remote">eJwDAAAAAAE=</file></card></database>"#, PASSWORD, 2).unwrap();
+    let vault = Vault::from_encrypted("unused", &local, PASSWORD).unwrap();
+    let MergeOutcome::Conflicts(conflicts) = vault
+        .merge_versions(&base, &remote, &Default::default())
+        .unwrap()
+    else {
+        panic!("same-card attachment changes must conflict");
+    };
+    assert_eq!(
+        conflicts[0].local.as_ref().unwrap().attachments[0].name,
+        "local"
+    );
+    assert_eq!(
+        conflicts[0].remote.as_ref().unwrap().attachments[0].name,
+        "remote"
+    );
+    let choices = [("1".to_string(), MergeChoice::Remote)]
+        .into_iter()
+        .collect();
+    let MergeOutcome::Merged(merged) = vault.merge_versions(&base, &remote, &choices).unwrap()
+    else {
+        panic!("explicit selection must resolve the conflict");
+    };
+    assert_eq!(merged.cards()[0].title, "Remote");
+    assert_eq!(merged.cards()[0].attachments[0].name, "remote");
+    assert!(merged.attachment_data("1", 0).unwrap().is_empty());
+}
+
+#[test]
 fn merges_independent_item_changes_and_preserves_extensions() {
     let base = br#"<database><card id="1" title="One"/><card id="2" title="Two"/><extension opaque="keep"/></database>"#;
     let local = br#"<database><card id="1" title="Local"/><card id="2" title="Two"/><extension opaque="keep"/></database>"#;

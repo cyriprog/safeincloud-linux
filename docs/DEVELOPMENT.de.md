@@ -106,6 +106,17 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
   und das Masterpasswort lokal eingeben.
 - **Bearbeiten:** Eintrag wählen, **Bearbeiten**, Doppelklick oder Strg+E;
   **Speichern** aktualisiert den gleichen verschlüsselten Eintrag samt Backup.
+- **Anhänge:** Die Detailansicht zeigt Dateianhänge. Eingebettete Dateien
+  können exportiert oder nach einem ausdrücklichen Export geöffnet werden; das
+  Ziel bleibt unverschlüsselt, darf noch nicht existieren und erhält private
+  Zugriffsrechte. Externe Anwendungen können Kopien behalten; nach einem Absturz
+  während des Exports kann eine private temporäre Datei im Zielordner bleiben.
+  Eingebettete Dateien lassen sich im Editor hinzufügen, ersetzen oder entfernen; erst
+  **Speichern** übernimmt die Änderungen. Nicht unterstützte und externe
+  Dateiverweise werden angezeigt, aber nicht verändert. Dekomprimierte Dateien
+  sind auf 64 MiB begrenzt; dasselbe gilt für die gesamte Datenmenge neuer
+  Anhänge pro Bearbeitung. Zusätzlich gelten die Datenbankgrenzen. Die
+  Kompatibilität mit allen offiziellen Clients und Formaten ist nicht belegt.
 - **TOTP:** Felder vom Typ `one_time_password` zeigen den aktuellen Code und
   seine verbleibende Gültigkeit. Ein Klick auf den Code oder die Kopierschaltfläche
   kopiert den aktuellen Code. Im Editor ist der ursprüngliche Schlüssel bzw.

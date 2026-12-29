@@ -50,8 +50,8 @@ Experimental (version 1.0.0). Known limitations:
 - The Rust port has not been tested writing to a real Drive file.
 - A complete round trip of all XML features with the current Windows
   application has not been established ([WRITING.md](docs/WRITING.md),
-  [FORMAT.md](docs/FORMAT.md)). Unknown XML elements and attachments are
-  preserved, but their semantics are not implemented.
+  [FORMAT.md](docs/FORMAT.md)). Inline file attachments can be edited; external
+  attachments and unknown XML elements are preserved but not interpreted.
 - Google Drive sign-in requires the official `SafeInCloud.exe` downloaded
   locally. The application reads only its client configuration and does not
   execute it ([GOOGLE_WINDOWS.md](docs/GOOGLE_WINDOWS.md)).

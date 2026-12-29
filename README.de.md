@@ -50,8 +50,8 @@ Experimentell (Version 1.0.0). Bekannte Grenzen:
 - Die Rust-Portierung wurde nicht schreibend an der echten Drive-Datei getestet.
 - Ein vollständiger Roundtrip aller XML-Features mit der aktuellen
   Windows-Anwendung ist nicht belegt ([WRITING.md](docs/WRITING.md), [FORMAT.md](docs/FORMAT.md)).
-  Unbekannte XML-Elemente und Anhänge bleiben erhalten, ihre Bedeutung ist
-  aber nicht umgesetzt.
+  Eingebettete Dateianhänge lassen sich bearbeiten; externe Anhänge und
+  unbekannte XML-Elemente bleiben erhalten, werden aber nicht interpretiert.
 - Für die Google-Drive-Anmeldung braucht die App die offizielle, lokal
   heruntergeladene `SafeInCloud.exe`. Sie liest daraus nur die Client-Konfiguration
   und führt die Datei nicht aus ([GOOGLE_WINDOWS.md](docs/GOOGLE_WINDOWS.md)).
