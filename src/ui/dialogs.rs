@@ -36,31 +36,6 @@ fn stage_attachment(
     Ok(index)
 }
 
-#[cfg(test)]
-mod attachment_tests {
-    use super::*;
-
-    #[test]
-    fn staging_bounds_total_data_and_releases_cancelled_additions() {
-        let edits = RefCell::new(Vec::new());
-        let index = stage_attachment(
-            &edits,
-            AttachmentEdit::Add {
-                name: "large".into(),
-                data: Zeroizing::new(vec![0; MAX_ATTACHMENT]),
-            },
-        )
-        .unwrap();
-        let small = || AttachmentEdit::Add {
-            name: "small".into(),
-            data: Zeroizing::new(vec![1]),
-        };
-        assert!(stage_attachment(&edits, small()).is_err());
-        edits.borrow_mut()[index] = None;
-        assert!(stage_attachment(&edits, small()).is_ok());
-    }
-}
-
 fn attachment_error(parent: &gtk::Window, error: &anyhow::Error) {
     let message = tr("Cannot import attachment: {error}").replace("{error}", &format!("{error:#}"));
     let dialog = gtk::MessageDialog::builder()
@@ -1021,4 +996,29 @@ pub fn generator(
     window.set_child(Some(&body));
     refresh();
     window
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::*;
+
+    #[test]
+    fn staging_bounds_total_data_and_releases_cancelled_additions() {
+        let edits = RefCell::new(Vec::new());
+        let index = stage_attachment(
+            &edits,
+            AttachmentEdit::Add {
+                name: "large".into(),
+                data: Zeroizing::new(vec![0; MAX_ATTACHMENT]),
+            },
+        )
+        .unwrap();
+        let small = || AttachmentEdit::Add {
+            name: "small".into(),
+            data: Zeroizing::new(vec![1]),
+        };
+        assert!(stage_attachment(&edits, small()).is_err());
+        edits.borrow_mut()[index] = None;
+        assert!(stage_attachment(&edits, small()).is_ok());
+    }
 }
