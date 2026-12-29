@@ -106,6 +106,11 @@ ergänzen. Die Syntax lässt sich mit `msgfmt --check` prüfen.
   und das Masterpasswort lokal eingeben.
 - **Bearbeiten:** Eintrag wählen, **Bearbeiten**, Doppelklick oder Strg+E;
   **Speichern** aktualisiert den gleichen verschlüsselten Eintrag samt Backup.
+- **Passkeys:** Als Passkey markierte Einträge erhalten ein Symbol und können
+  in dieser Oberfläche nicht bearbeitet werden. Anzeigen, Kopieren, Export von
+  Anhängen, Favorisieren, Archivieren, Wiederherstellen und Löschen bleiben
+  möglich. Das Erstellen oder Verwenden von Passkeys zur Anmeldung wird nicht
+  unterstützt.
 - **Anhänge:** Die Detailansicht zeigt Dateianhänge. Eingebettete Dateien
   können exportiert oder nach einem ausdrücklichen Export geöffnet werden; das
   Ziel bleibt unverschlüsselt, darf noch nicht existieren und erhält private

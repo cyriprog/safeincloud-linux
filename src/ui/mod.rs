@@ -115,6 +115,16 @@ fn text(value: &str, class: &str) -> gtk::Label {
     label
 }
 
+fn passkey_badge() -> gtk::Box {
+    let badge = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    badge.set_widget_name("passkey-badge");
+    let description = tr("Passkey — editing is not supported");
+    badge.set_tooltip_text(Some(&description));
+    badge.append(&gtk::Image::from_icon_name("dialog-password-symbolic"));
+    badge.append(&text(&tr("Passkey"), "muted"));
+    badge
+}
+
 fn set_totp_label(button: &gtk::Button, value: &str) {
     if button.label().as_deref() == Some(value) {
         return;
@@ -1007,7 +1017,11 @@ impl Ui {
             let title = text(&card.title, "entry-title");
             title.set_ellipsize(gtk::pango::EllipsizeMode::End);
             labels.append(&title);
-            let fallback = tr("Password entry");
+            let fallback = tr(if card.is_passkey {
+                "Passkey"
+            } else {
+                "Password entry"
+            });
             let login = card
                 .fields
                 .iter()
@@ -1032,6 +1046,9 @@ impl Ui {
                 }
             }
             line.append(&labels);
+            if card.is_passkey {
+                line.append(&passkey_badge());
+            }
             if card.favorite {
                 line.append(&gtk::Image::from_icon_name("starred-symbolic"));
             }
@@ -1306,10 +1323,18 @@ impl Ui {
         title.set_wrap(true);
         title.set_hexpand(true);
         header.append(&title);
+        if card.is_passkey {
+            header.append(&passkey_badge());
+        }
         let edit = action(&tr("Edit"), "document-edit-symbolic");
         edit.set_widget_name("edit-entry");
-        edit.add_css_class("requires-edit");
-        edit.set_sensitive(!self.state.borrow().busy);
+        if card.is_passkey {
+            edit.set_sensitive(false);
+            edit.set_tooltip_text(Some(&tr("Passkey — editing is not supported")));
+        } else {
+            edit.add_css_class("requires-edit");
+            edit.set_sensitive(!self.state.borrow().busy);
+        }
         let weak = self.weak.borrow().clone();
         edit.connect_clicked(move |_| {
             if let Some(ui) = weak.upgrade() {
@@ -1320,6 +1345,10 @@ impl Ui {
             header.append(&edit);
         }
         self.detail.append(&header);
+        if card.is_passkey {
+            self.detail
+                .append(&text(&tr("Passkey — editing is not supported"), "muted"));
+        }
         self.detail
             .append(&text(&tr("Credentials"), "section-title"));
         let group = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1759,6 +1788,11 @@ impl Ui {
         if !new && card.as_ref().is_none_or(|card| card.deleted) {
             return;
         }
+        if card.as_ref().is_some_and(|card| card.is_passkey) {
+            self.status
+                .set_text(&tr("Passkey — editing is not supported"));
+            return;
+        }
         let id = card.as_ref().map(|c| c.id.clone());
         let weak = self.weak.borrow().clone();
         let generation = self.state.borrow().generation;
@@ -1798,6 +1832,11 @@ impl Ui {
                             tr("The database changed; reopen the editor.")
                         );
                         if let Some(id) = id.as_deref() {
+                            anyhow::ensure!(
+                                !v.card_is_passkey(id)?,
+                                "{}",
+                                tr("Passkey — editing is not supported")
+                            );
                             anyhow::ensure!(
                                 Some(v.card_revision(id)?) == card_revision,
                                 "{}",
@@ -3051,6 +3090,117 @@ pub fn run(args: Arguments) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn passkey_badge_and_edit_guard() {
+        gtk::init().unwrap();
+        let application = gtk::Application::builder()
+            .application_id("io.github.vassiljevnikita.SafeInCloudLinux.PasskeyTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(None::<&gio::Cancellable>).unwrap();
+        let xml = br#"<database><card id="1" title="Passkey" type="passkey" star="true"/><card id="2" title="Ordinary"/></database>"#;
+        let encrypted = vault::encrypt(xml, "test-only", 2).unwrap();
+        let vault = Vault::from_encrypted("unused", &encrypted, "test-only").unwrap();
+        let ui = Ui::new(
+            &application,
+            Arguments {
+                smoke: true,
+                ..Arguments::default()
+            },
+        );
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault = Some(vault);
+            state.unlocked = true;
+            state.selected = Some("1".into());
+        }
+        ui.refresh_entries();
+        let row = ui.entries.selected_row().unwrap();
+        assert!(named(row.upcast_ref(), "passkey-badge").is_some());
+        let line = row.child().unwrap();
+        assert!(line.first_child().unwrap().has_css_class("avatar"));
+        let subtitle = line
+            .first_child()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .last_child()
+            .unwrap()
+            .downcast::<gtk::Label>()
+            .unwrap();
+        assert_eq!(subtitle.text().as_str(), tr("Passkey"));
+        assert_eq!(
+            line.last_child()
+                .unwrap()
+                .downcast::<gtk::Image>()
+                .unwrap()
+                .icon_name()
+                .as_deref(),
+            Some("starred-symbolic")
+        );
+        assert!(named(ui.detail.upcast_ref(), "passkey-badge").is_some());
+        let edit = named(ui.detail.upcast_ref(), "edit-entry").unwrap();
+        assert!(!edit.is_sensitive());
+        ui.update_source();
+        assert!(!edit.is_sensitive());
+        ui.entries.emit_by_name::<()>("row-activated", &[&row]);
+        application.activate_action("edit", None);
+        assert_eq!(
+            ui.status.text().as_str(),
+            tr("Passkey — editing is not supported")
+        );
+        assert!(application
+            .windows()
+            .iter()
+            .all(|w| w.widget_name() != "editor-window"));
+        assert!(named(ui.detail.upcast_ref(), "archive-entry")
+            .unwrap()
+            .is_sensitive());
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault.as_mut().unwrap().archive("1").unwrap();
+            state.filter = Filter::Archived;
+            state.selected = Some("1".into());
+        }
+        ui.refresh_entries();
+        assert!(named(ui.detail.upcast_ref(), "passkey-badge").is_some());
+        assert!(!named(ui.detail.upcast_ref(), "edit-entry")
+            .unwrap()
+            .is_sensitive());
+        assert!(named(ui.detail.upcast_ref(), "unarchive-entry")
+            .unwrap()
+            .is_sensitive());
+        {
+            let mut state = ui.state.borrow_mut();
+            state.vault.as_mut().unwrap().delete("1").unwrap();
+            state.filter = Filter::Trash;
+            state.selected = Some("1".into());
+        }
+        ui.refresh_entries();
+        assert!(named(ui.detail.upcast_ref(), "passkey-badge").is_some());
+        assert!(named(ui.detail.upcast_ref(), "edit-entry").is_none());
+        assert!(named(ui.detail.upcast_ref(), "restore-entry")
+            .unwrap()
+            .is_sensitive());
+        {
+            let mut state = ui.state.borrow_mut();
+            state.filter = Filter::All;
+            state.selected = Some("2".into());
+        }
+        ui.refresh_entries();
+        assert!(named(
+            ui.entries.selected_row().unwrap().upcast_ref(),
+            "passkey-badge"
+        )
+        .is_none());
+        assert!(named(ui.detail.upcast_ref(), "passkey-badge").is_none());
+        assert!(named(ui.detail.upcast_ref(), "edit-entry")
+            .unwrap()
+            .is_sensitive());
+        ui.window.close();
+    }
 
     #[test]
     #[ignore = "requires a graphical display"]

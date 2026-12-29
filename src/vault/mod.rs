@@ -45,6 +45,12 @@ pub struct Vault {
     snapshot: [u8; 32],
 }
 
+fn is_passkey(card: &Element) -> bool {
+    card.attributes
+        .get("type")
+        .is_some_and(|kind| kind == "passkey")
+}
+
 impl Vault {
     pub fn open(path: impl AsRef<Path>, password: &str) -> Result<Self> {
         Self::from_encrypted(path.as_ref(), &read_bounded(path.as_ref())?, password)
@@ -90,6 +96,7 @@ impl Vault {
             .map(|e| Card {
                 id: attr(e, "id"),
                 title: attr(e, "title"),
+                is_passkey: is_passkey(e),
                 favorite: flag(e, "star"),
                 archived: flag(e, "archived"),
                 deleted: flag(e, "deleted"),

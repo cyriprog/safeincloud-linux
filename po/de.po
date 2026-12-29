@@ -646,6 +646,12 @@ msgstr "Keine passenden Einträge."
 msgid "Password entry"
 msgstr "Passwort-Eintrag"
 
+msgid "Passkey"
+msgstr "Passkey"
+
+msgid "Passkey — editing is not supported"
+msgstr "Passkey — Bearbeitung wird nicht unterstützt"
+
 msgid "Your passwords, at a glance."
 msgstr "Deine Passwörter, übersichtlich."
 

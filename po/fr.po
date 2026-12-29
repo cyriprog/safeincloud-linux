@@ -646,6 +646,12 @@ msgstr "Aucune entrée correspondante."
 msgid "Password entry"
 msgstr "Entrée de mot de passe"
 
+msgid "Passkey"
+msgstr "Clé d’accès"
+
+msgid "Passkey — editing is not supported"
+msgstr "Clé d’accès — modification non prise en charge"
+
 msgid "Your passwords, at a glance."
 msgstr "Vos mots de passe, en un coup d’œil."
 

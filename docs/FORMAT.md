@@ -53,6 +53,7 @@ while allowing unknown content.
 | --- | --- | --- |
 | `database/card` | Entry | Direct children only. The ordinary list excludes cards with `template`, `deleted` or `archived` set to `true`. |
 | `card/@id`, `card/@title` | ID, title | Missing attributes become empty strings. The ID is used to select and edit the entry. |
+| `card/@type` | Passkey marker | The exact value `passkey` identifies a passkey card. Such cards cannot be edited in the Linux interface. |
 | `card/@star` | Favorite | True only when the value equals `true`, ignoring ASCII case; all other values are false. |
 | `card/@template`, `@deleted`, `@archived` | Lifecycle flags | True only when the value equals `true`, ignoring ASCII case; all other values are false. |
 | `card/field` | Field | Every direct child is read in document order. `@name` and `@type` default to empty strings; leading text is the value. |
@@ -148,6 +149,12 @@ The getters in the inspected executable recognize at least:
 `expiry` and `date`; other types may exist. Its `IsHidden` getter identifies
 password, PIN and secret fields. For a `text` field, Windows also infers an
 email, website or phone value type in some cases.
+
+The inspected `XCard.IsPasskey` getter compares `type` with the exact string
+`passkey`. `PasskeyCardUtils.IsPasskeyCard` additionally excludes deleted,
+archived and template cards and cards with autofill explicitly disabled. The
+Linux interface uses the type marker alone so that archived and deleted
+passkey cards remain identified and protected from editing.
 
 The Linux reader treats fields marked `password="true"` as passwords regardless
 of their stored type, including in the detail view, editor, search and website

@@ -106,6 +106,10 @@ their syntax with `msgfmt --check`.
   enter the master password locally.
 - **Edit:** select an entry, then choose **Edit**, double-click or press
   Ctrl+E; **Save** updates the same encrypted entry and creates a backup.
+- **Passkeys:** entries marked as passkeys have a badge and cannot be edited
+  in this interface. Viewing, copying, exporting attachments, favorite,
+  archive, restore and delete actions remain available. Creating or using
+  passkeys for authentication is not supported.
 - **Attachments:** the detail view lists file attachments. Inline files can be
   exported or opened after an explicit export; the destination is plaintext,
   must not already exist and is created with private permissions. An external

@@ -18,6 +18,7 @@ impl Field {
 pub struct Card {
     pub id: String,
     pub title: String,
+    pub is_passkey: bool,
     pub fields: Vec<Field>,
     pub expiration: Option<Expiration>,
     pub notes: String,

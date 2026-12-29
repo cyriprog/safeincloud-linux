@@ -1,6 +1,40 @@
 use super::*;
 
 #[test]
+fn passkey_type_is_identified_and_preserved_across_lifecycle_actions() {
+    let xml = br#"<database xmlns:x="urn:test"><card id="1" type="passkey" title="Passkey"><unknown>opaque</unknown></card><card id="2" type="Passkey"/><card id="3" x:type="passkey"/><card id="4"/><card id="5" type="passkey" archived="true"/><card id="6" type="passkey" deleted="true"/></database>"#;
+    let mut vault =
+        Vault::from_encrypted("unused", &encrypt(xml, PASSWORD, 2).unwrap(), PASSWORD).unwrap();
+    let cards = vault.cards();
+    assert!(cards.iter().find(|card| card.id == "1").unwrap().is_passkey);
+    for id in ["2", "3", "4"] {
+        assert!(!cards.iter().find(|card| card.id == id).unwrap().is_passkey);
+        assert!(!vault.card_is_passkey(id).unwrap());
+    }
+    assert!(vault.archived_cards()[0].is_passkey);
+    assert!(vault.trashed_cards()[0].is_passkey);
+    assert!(vault.card_is_passkey("1").unwrap());
+    assert!(vault.card_is_passkey("missing").is_err());
+    vault.set_favorite("1", true).unwrap();
+    vault.archive("1").unwrap();
+    vault.delete("1").unwrap();
+    vault.restore("1").unwrap();
+    vault.unarchive("1").unwrap();
+    let reopened = Vault::from_encrypted("unused", &vault.encrypted().unwrap(), PASSWORD).unwrap();
+    let card = reopened
+        .cards()
+        .into_iter()
+        .find(|card| card.id == "1")
+        .unwrap();
+    assert!(card.is_passkey && card.favorite);
+    assert!(children(reopened.root(), "card")
+        .find(|card| attr(card, "id") == "1")
+        .unwrap()
+        .get_child("unknown")
+        .is_some());
+}
+
+#[test]
 fn reads_unicode_envelopes_written_by_the_predecessor_implementation() {
     let expected = include_bytes!("../../../tests/fixtures/interop.xml");
     for data in [

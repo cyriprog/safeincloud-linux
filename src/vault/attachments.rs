@@ -146,6 +146,10 @@ impl Vault {
         Ok(super::digest(&serialized))
     }
 
+    pub fn card_is_passkey(&self, card_id: &str) -> Result<bool> {
+        Ok(super::is_passkey(self.unique_card(card_id)?))
+    }
+
     pub fn attachment_data(&self, card_id: &str, index: usize) -> Result<Zeroizing<Vec<u8>>> {
         let card = self.unique_card(card_id)?;
         let file = children(card, "file")
