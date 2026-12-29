@@ -106,6 +106,13 @@ their syntax with `msgfmt --check`.
   enter the master password locally.
 - **Edit:** select an entry, then choose **Edit**, double-click or press
   Ctrl+E; **Save** updates the same encrypted entry and creates a backup.
+- **TOTP:** `one_time_password` fields show the current code and its remaining
+  validity. Clicking the code or copy button copies the current code. In the
+  editor, the original key or URI is visible only while its field has focus.
+  Base32 keys and `otpauth://totp` URIs are supported, including SHA1, SHA256
+  and SHA512, 6–8 digits and custom periods. Invalid or unsupported values are
+  reported without exposing or copying the key. Compatibility with every
+  official-client TOTP representation has not been verified.
 - **Expiration:** choose **Expiring** in the sidebar to see active entries
   already expired or expiring within 30 days. The view recognizes `expiry`
   fields and matching `date` fields, labels each entry's status and sorts by
